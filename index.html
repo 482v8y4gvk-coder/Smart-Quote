@@ -524,7 +524,7 @@ const COLS={
 };
 const SETTINGS_KEYS=['company','email','phone','rate','delivery','valid','payment','location','quoteOptions'];
 const synced={clients:new Map(),products:new Map(),groups:new Map()};
-let syncedSettings='',unsubs=[],suspended=true,initialized=false,timer=null,busy=false,again=false,alerted=false,loadErr=false,pushErr=false,lastState='ok';
+let localSeed=null,seeded=[],syncedSettings='',unsubs=[],suspended=true,timer=null,busy=false,again=false,alerted=false,loadErr=false,pushErr=false,lastState='ok';
 const idOf=k=>encodeURIComponent(String(k)).replace(/\./g,'%2E').replace(/^__/,'%5F%5F');
 const settingsObj=()=>{const d={};SETTINGS_KEYS.forEach(k=>{if(db[k]!==undefined)d[k]=db[k]});d.logo=db.logo||'';return d};
 
@@ -607,7 +607,8 @@ function listenCol(c){
       if(first){
         first=false;
         synced[c]=new Map(snap.docs.map(d=>[d.id,JSON.stringify(d.data())]));
-        if(snap.empty&&!initialized&&isManager()){/* first ever login of the manager: this device's data seeds the cloud */}
+        const mine=localSeed&&Array.isArray(localSeed[c])?localSeed[c]:[];
+        if(snap.empty&&isManager()&&mine.length){db[c]=mine;seeded.push(c);/* cloud collection is empty: this device's data seeds it */}
         else db[c]=snap.docs.map(d=>d.data()).sort(COLS[c].sort);
         resolve();return;
       }
@@ -676,18 +677,35 @@ window.saveDraftFinal=async function(){
 
 /* ---------- login / logout hooks called by the sign-in code ---------- */
 window.sqOnLogin=async function(){
-  stopAll();suspended=true;loadErr=false;pushErr=false;alerted=false;setStatus('busy');
-  try{const s=await fs().collection('settings').doc('main').get();initialized=s.exists}
-  catch(e){console.warn('settings check failed',e);loadErr=true;initialized=true;setStatus('error',e)}
+  stopAll();suspended=true;loadErr=false;pushErr=false;alerted=false;seeded=[];setStatus('busy');
+  /* data this device kept from the old versions; used only to fill a cloud collection that is still empty */
+  try{localSeed=JSON.parse(localStorage.getItem('sqData')||'null')}catch(e){localSeed=null}
   await Promise.all([listenSettings(),...Object.keys(COLS).map(listenCol),listenQuotes()]);
   suspended=false;
   if(isManager()&&!loadErr){
     try{await ensureCounter()}catch(e){console.warn('counter setup failed',e)}
-    await flush();                       // uploads this device's old data the very first time only
+    await flush();                       // uploads this device's old data only into collections that were empty
   }
-  if(!loadErr&&!pushErr)localStorage.removeItem('sqData');   // nothing stays on this device
-  if(!loadErr&&!pushErr)setStatus('ok');
+  /* the old local copy is never deleted: it is kept under another name as a backup, and only after a successful upload */
+  if(!loadErr&&!pushErr){
+    const raw=localStorage.getItem('sqData');
+    if(raw){localStorage.setItem('sqBackup',raw);localStorage.removeItem('sqData')}
+    setStatus('ok');
+  }
+  localSeed=null;
   render('dashboard');
+};
+/* manager tool: bring back the products / clients / groups kept in this device's backup (only into empty collections) */
+window.sqRestoreBackup=async function(){
+  if(!isManager())return;
+  let b=null;try{b=JSON.parse(localStorage.getItem('sqBackup')||'null')}catch(e){}
+  if(!b){alert(ar()?'لا توجد نسخة احتياطية على هذا الجهاز.':'No backup found on this device.');return}
+  let n=0;
+  Object.keys(COLS).forEach(c=>{if(!(db[c]||[]).length&&Array.isArray(b[c])&&b[c].length){db[c]=b[c];n+=b[c].length}});
+  if(!n){alert(ar()?'لا يوجد ما يُستعاد.':'Nothing to restore.');return}
+  save();await flush();
+  alert((ar()?'تمت استعادة ':'Restored ')+n+(ar()?' سجل من النسخة الاحتياطية.':' records from the backup.'));
+  render(page);
 };
 window.sqOnLogout=function(){
   stopAll();suspended=true;clearTimeout(timer);
@@ -710,6 +728,17 @@ window.render=function(p){
   /* the "reset local data" button makes no sense now that everything lives in the cloud */
   document.querySelectorAll('button[onclick="resetDemo()"]').forEach(b=>b.remove());
   if(window.sqRefreshStatus)window.sqRefreshStatus();
+  try{
+    const u=window.smartQuoteUserProfile,c=document.getElementById('content');
+    if(u&&u.role==='manager'&&c&&(p||'dashboard')==='dashboard'&&!(db.products||[]).length&&!c.querySelector('.sq-restore')){
+      const b=JSON.parse(localStorage.getItem('sqBackup')||'null');
+      if(b&&((b.products||[]).length||(b.clients||[]).length)){
+        const d=document.createElement('div');d.className='notice sq-restore';d.style.cssText='margin:12px 0;border:2px solid #c77b24';
+        d.innerHTML=(lang==='ar'?'لا توجد أصناف في السحابة، وتوجد نسخة احتياطية على هذا الجهاز. ':'The cloud has no products, but this device holds a backup. ')+'<button class="btn" onclick="sqRestoreBackup()">'+(lang==='ar'?'استعادة من النسخة الاحتياطية':'Restore from backup')+'</button>';
+        c.prepend(d);
+      }
+    }
+  }catch(e){}
 };
 document.documentElement.lang=lang;
 document.documentElement.dir=lang==='ar'?'rtl':'ltr';
