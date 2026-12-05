@@ -210,15 +210,6 @@ window.viewQ=function(id){
   return r;
 };
 
-/* last line of defence: printing is refused unless the quotation is approved */
-const prevPrint=window.printQ;
-window.printQ=function(id){
-  const q=findQ(id);
-  if(!q)return alert(isAr()?'لم يتم العثور على عرض السعر':'Quotation not found');
-  if(!isApproved(q))return alert(lockedMsg());
-  return prevPrint.apply(this,arguments);
-};
-
 /* sharing: approved quotations only (native share sheet, then clipboard, then WhatsApp link) */
 window.shareQ=async function(id){
   const q=findQ(id);
@@ -246,9 +237,279 @@ window.quoteTable=function(){
   const list=db.quotes||[];
   if(!list.length)return `<div class="empty">${T('noData')}</div>`;
   const h=isAr()?{no:'رقم العرض',st:'الحالة',ac:'الإجراءات',view:'عرض',print:'طباعة / PDF',share:'مشاركة'}:{no:'Quote',st:'Status',ac:'Actions',view:'View',print:'Print / PDF',share:'Share'};
-  return `<table class="table"><tr><th>${h.no}</th><th>${T('client')}</th><th>${T('date')}</th><th>${T('model')}</th><th>${T('total')}</th><th>${h.st}</th><th>${h.ac}</th></tr>${list.map(q=>`<tr><td>${esc(q.no)}</td><td>${esc(q.client)}</td><td>${esc(q.date)}</td><td>${esc(q.model)} · ${esc(q.lang||'')}</td><td>${money(q.total,q.currency)}</td><td><span class="sq-status" style="background:${statusColor(q.status)}">${statusText(q.status)}</span>${q.status==='rejected'&&q.approvalNote?`<br><small>${esc(q.approvalNote)}</small>`:''}</td><td><button class="btn secondary" onclick="viewQ('${esc(q.id)}')">${h.view}</button>${isApproved(q)?`<button class="btn secondary" onclick="printQ('${esc(q.id)}')">${h.print}</button><button class="btn secondary" onclick="shareQ('${esc(q.id)}')">${h.share}</button>`:''}</td></tr>`).join('')}</table>`;
+  return `<table class="table"><tr><th>${h.no}</th><th>${T('client')}</th><th>${isAr()?'أنشأه':'Created by'}</th><th>${T('date')}</th><th>${T('model')}</th><th>${T('total')}</th><th>${h.st}</th><th>${h.ac}</th></tr>${list.map(q=>`<tr><td>${esc(q.no)}</td><td>${esc(q.client)}</td><td>${esc(q.createdByName||q.createdByEmail||'—')}</td><td>${esc(q.date)}</td><td>${esc(q.model)} · ${esc(q.lang||'')}</td><td>${money(q.total,q.currency)}</td><td><span class="sq-status" style="background:${statusColor(q.status)}">${statusText(q.status)}</span>${q.status==='rejected'&&q.approvalNote?`<br><small>${esc(q.approvalNote)}</small>`:''}</td><td><button class="btn secondary" onclick="viewQ('${esc(q.id)}')">${h.view}</button>${isApproved(q)?`<button class="btn secondary" onclick="printQ('${esc(q.id)}')">${h.print}</button><button class="btn secondary" onclick="shareQ('${esc(q.id)}')">${h.share}</button>`:''}</td></tr>`).join('')}</table>`;
 };
 
+})();
+</script>
+<script>
+/* v3.8 accounts & permissions, manager-only settings (shared through Firestore), creator name on quotes, logo on the PDF */
+(function(){
+const isAr=()=>lang==='ar';
+const prof=()=>window.smartQuoteUserProfile||null;
+const isManager=()=>prof()?.role==='manager';
+const PERM_DEFAULTS={createQuotes:true,manageClients:true,productsAccess:false};
+const PERM_LABELS=()=>({
+  createQuotes:isAr()?'إنشاء وتعديل عروض الأسعار':'Create / edit quotations',
+  manageClients:isAr()?'صفحة العملاء (عرض وتعديل)':'Clients page (view / edit)',
+  productsAccess:isAr()?'الأصناف وقاعدة الأسعار (عرض وتعديل واستيراد)':'Products & price database (view / edit / import)'
+});
+const PERM_SHORT=()=>({createQuotes:isAr()?'العروض':'Quotes',manageClients:isAr()?'العملاء':'Clients',productsAccess:isAr()?'الأصناف':'Products'});
+const can=p=>{const u=prof();if(!u)return false;if(u.role==='manager')return true;const v=(u.permissions||{})[p];return v===undefined?PERM_DEFAULTS[p]:v===true};
+const managerOnlyMsg=()=>isAr()?'هذا الإجراء للمدير فقط.':'Only the manager can do this.';
+const noPermMsg=()=>isAr()?'ليست لديك صلاحية لهذا الإجراء.':'You do not have permission for this action.';
+
+/* ---------- styles: user box at the bottom of the sidebar ---------- */
+const css=document.createElement('style');
+css.textContent='.side{display:flex;flex-direction:column;position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto}.sq-userbox{margin-top:auto;padding:14px 8px 4px;border-top:1px solid #2c405a;color:#d9e3ef}.sq-ub-name{font-weight:bold;font-size:17px;word-break:break-word}.sq-ub-role{color:#57d0c2;font-size:14px;margin-top:2px}.sq-ub-mail{font-size:12px;opacity:.7;word-break:break-all;margin-top:2px}@media(max-width:550px){.side{display:block;position:static;height:auto}.sq-userbox{margin-top:8px;padding:8px}}';
+document.head.appendChild(css);
+
+function updateUserBox(){
+  const side=document.querySelector('.side');if(!side)return;
+  let box=document.getElementById('sqUserBox');
+  if(!box){box=document.createElement('div');box.id='sqUserBox';box.className='sq-userbox';side.appendChild(box)}
+  const u=prof();
+  if(!u){box.innerHTML='';return}
+  const role=u.role==='manager'?(isAr()?'مدير':'Manager'):(isAr()?'موظف':'Employee');
+  box.innerHTML=`<div class="sq-ub-name">${esc(u.displayName||u.email)}</div><div class="sq-ub-role">${role}</div><div class="sq-ub-mail">${esc(u.email||'')}</div>`;
+}
+
+/* ---------- page access and action guards ---------- */
+const PAGE_RULES={clients:()=>can('manageClients'),products:()=>can('productsAccess'),prices:()=>can('productsAccess'),users:isManager,settings:isManager};
+const pageAllowed=p=>!PAGE_RULES[p]||PAGE_RULES[p]();
+const GUARDS={
+  createQuotes:['newQuote','adminEditQ'],
+  manageClients:['addClient','editClient','delClient'],
+  productsAccess:['addProduct','editProduct','delProduct','addGroup','editGroup','delGroup','importXLSX','exportXLSX']
+};
+Object.entries(GUARDS).forEach(([perm,names])=>names.forEach(n=>{
+  const o=window[n];if(typeof o!=='function')return;
+  window[n]=function(){if(!can(perm))return alert(noPermMsg());return o.apply(this,arguments)};
+}));
+function hideDenied(root){
+  if(!root)return;
+  Object.entries(GUARDS).forEach(([perm,names])=>{if(can(perm))return;names.forEach(n=>root.querySelectorAll(`button[onclick^="${n}("]`).forEach(b=>b.remove()))});
+}
+
+/* ---------- company settings: manager only, shared with every device through Firestore ---------- */
+const SETTINGS_KEYS=['company','email','phone','rate','delivery','valid','payment','location','quoteOptions'];
+async function pushSettings(){
+  if(!isManager()||!window.sqFirestore)return;
+  const d={};
+  SETTINGS_KEYS.forEach(k=>{if(db[k]!==undefined)d[k]=db[k]});
+  d.logo=db.logo||'';
+  d.updatedAt=new Date().toISOString();
+  d.updatedByUid=window.smartQuoteFirebaseUser?.uid||'';
+  await window.sqFirestore.collection('settings').doc('main').set(JSON.parse(JSON.stringify(d)));
+}
+async function loadSettings(){
+  if(!window.sqFirestore)return;
+  const ref=window.sqFirestore.collection('settings').doc('main');
+  let snap;
+  try{snap=await ref.get()}catch(e){console.warn('Company settings could not be read from the cloud',e);return}
+  if(snap.exists){
+    const d=snap.data()||{};
+    SETTINGS_KEYS.forEach(k=>{if(d[k]!==undefined)db[k]=d[k]});
+    if(d.logo)db.logo=d.logo;else delete db.logo;
+    save();
+  }else if(isManager()){
+    try{await pushSettings()}catch(e){console.warn('Company settings could not be uploaded',e)}
+  }
+}
+['saveSettings','saveQuoteOptions'].forEach(n=>{
+  const o=window[n];
+  window[n]=function(){
+    if(!isManager())return alert(managerOnlyMsg());
+    const r=o.apply(this,arguments);
+    pushSettings().catch(e=>alert((isAr()?'تعذر حفظ الإعدادات في السحابة: ':'Cloud settings save failed: ')+(e.message||e)));
+    return r;
+  };
+});
+const oldReset=window.resetDemo;
+window.resetDemo=function(){if(!isManager())return alert(managerOnlyMsg());return oldReset.apply(this,arguments)};
+
+window.saveLogo=function(input){
+  if(!isManager())return alert(managerOnlyMsg());
+  const f=input.files&&input.files[0];if(!f)return;
+  if(!/^image\/(jpeg|png|webp)$/.test(f.type))return alert(isAr()?'اختر صورة JPEG أو PNG أو WebP.':'Please select a JPEG, PNG, or WebP image.');
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      const k=Math.min(1,600/img.width,300/img.height),cv=document.createElement('canvas'),ctx=cv.getContext('2d');
+      cv.width=Math.max(1,Math.round(img.width*k));cv.height=Math.max(1,Math.round(img.height*k));
+      ctx.drawImage(img,0,0,cv.width,cv.height);
+      let url=cv.toDataURL('image/png');
+      if(url.length>700000){ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);url=cv.toDataURL('image/jpeg',0.85)}
+      db.logo=url;save();
+      pushSettings().catch(e=>alert((isAr()?'تعذر حفظ الشعار في السحابة: ':'Cloud logo save failed: ')+(e.message||e))).finally(()=>render('settings'));
+    };
+    img.onerror=()=>alert(isAr()?'تعذر قراءة الصورة.':'Could not read the image.');
+    img.src=rd.result;
+  };
+  rd.readAsDataURL(f);
+};
+
+/* ---------- creator name stored on every new quotation ---------- */
+const oldSaveFinal=window.saveDraftFinal;
+window.saveDraftFinal=function(){
+  const q=window.sqDraft,u=prof();
+  if(q&&u&&!q.editedByAdmin){
+    q.createdByName=u.displayName||u.email;
+    q.createdByUid=q.createdByUid||window.smartQuoteFirebaseUser?.uid||'';
+    q.createdByEmail=q.createdByEmail||u.email||'';
+  }
+  return oldSaveFinal.apply(this,arguments);
+};
+const prevView=window.viewQ;
+window.viewQ=function(id){
+  const r=prevView.apply(this,arguments);
+  const q=(db.quotes||[]).find(x=>String(x.id)===String(id)),qp=document.querySelector('#modalRoot #qp');
+  if(q&&qp){
+    qp.insertAdjacentHTML('beforeend',`<p>${isAr()?'أعدّه':'Prepared by'}: <b>${esc(q.createdByName||q.createdByEmail||'—')}</b>${q.status==='approved'&&q.reviewedByName?` · ${isAr()?'اعتمده':'Approved by'}: <b>${esc(q.reviewedByName)}</b>`:''}</p>`);
+    hideDenied(document.getElementById('modalRoot'));
+  }
+  return r;
+};
+
+/* ---------- printed PDF: company logo, creator and approver ---------- */
+window.printQ=function(id){
+  const q=(db.quotes||[]).find(x=>String(x.id)===String(id));
+  if(!q)return alert(isAr()?'لم يتم العثور على عرض السعر':'Quotation not found');
+  if(q.status!=='approved')return alert(isAr()?'لا يمكن الطباعة أو المشاركة قبل موافقة المدير على العرض.':'Printing and sharing are disabled until a manager approves this quotation.');
+  const ar=q.lang==='ar',ci=q.clientInfo||{};
+  const L=ar?{quotation:'عرض سعر',item:'الصنف',contents:'المحتويات',specs:'المواصفات',size:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض (يوم)',payment:'شروط الدفع',location:'مكان التسليم',client:'العميل',contact:'جهة الاتصال',country:'الدولة',email:'البريد',phone:'الهاتف',by:'أعدّه',appr:'اعتمده'}
+              :{quotation:'Quotation',item:'Item',contents:'Contents',specs:'Specifications',size:'Size',unit:'Unit Price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead Time',valid:'Validity (days)',payment:'Payment',location:'Delivery Location',client:'Client',contact:'Contact',country:'Country',email:'Email',phone:'Phone',by:'Prepared by',appr:'Approved by'};
+  const unit=i=>money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency),line=i=>money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency);
+  const size=i=>i.size||i.measure||i.measurement||((db.products||[]).find(p=>p.code===i.code)?.measurements||[]).join(', ')||'';
+  const w=window.open('','_blank');
+  if(!w)return alert(isAr()?'اسمح بالنوافذ المنبثقة للطباعة':'Allow popups to print/save PDF');
+  const clientLine=[ci.country&&`${L.country}: ${esc(ci.country)}`,ci.contact&&`${L.contact}: ${esc(ci.contact)}`,ci.email&&`${L.email}: ${esc(ci.email)}`,ci.phone&&`${L.phone}: ${esc(ci.phone)}`].filter(Boolean).join(' · ');
+  const rows=(q.items||[]).map(i=>`<tr><td>${esc(i.name)} (${esc(i.code)})</td><td>${esc(i.contents||'')}</td><td>${esc(i.specs||'')}</td><td>${esc(size(i))}</td><td>${unit(i)}</td><td>${Number(i.qty).toLocaleString('en-US')}</td><td>${line(i)}</td><td>${esc(i.notes||'')}</td></tr>`).join('');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(q.no)}</title><style>
+body{font-family:Arial,sans-serif;padding:28px;font-size:14px;color:#203047;${ar?'direction:rtl;text-align:right;':''}}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:20px;border-bottom:2px solid #138b82;padding-bottom:14px;margin-bottom:16px}
+.hd img{max-height:84px;max-width:240px;object-fit:contain}.co h2{margin:0 0 4px}.co div{color:#5c6b7a}
+table{border-collapse:collapse;width:100%;margin-top:16px}td,th{border:1px solid #777;padding:7px;text-align:${ar?'right':'left'};vertical-align:top}th{background:#f1f5f9}
+.total{font-size:20px;font-weight:bold;margin-top:16px}.words{margin:8px 0;font-weight:bold}.sign{display:flex;gap:40px;margin-top:26px;color:#5c6b7a}
+</style></head><body>
+<div class="hd"><div>${db.logo?`<img src="${esc(db.logo)}" alt="">`:''}</div><div class="co"><h2>${esc(q.company||db.company||'')}</h2><div>${esc(q.email||db.email||'')} ${q.phone||db.phone?'· '+esc(q.phone||db.phone):''}</div></div></div>
+<h2>${L.quotation} ${esc(q.no)}</h2>
+<p><b>${L.client}:</b> ${esc(q.client)} · ${esc(q.date)}</p>
+${clientLine?`<p>${clientLine}</p>`:''}
+<p>${esc(q.model)} · ${esc(q.currency)}</p>
+<table><tr><th>${L.item}</th><th>${L.contents}</th><th>${L.specs}</th><th>${L.size}</th><th>${L.unit}</th><th>${L.qty}</th><th>${L.line}</th><th>${L.notes}</th></tr>${rows}</table>
+<div class="total">${L.total}: ${money(q.total,q.currency)}</div>
+<div class="words">${esc(amountWords(q.total,ar,q.currency))}</div>
+<p>${L.delivery}: ${esc(q.delivery||'')} · ${L.valid}: ${esc(q.valid||'')}</p>
+<p>${L.payment}: ${esc(q.payment||'')}</p>
+<p>${L.location}: ${esc(q.location||'')}</p>
+<div class="sign"><div>${L.by}: <b>${esc(q.createdByName||q.createdByEmail||'—')}</b></div>${q.reviewedByName?`<div>${L.appr}: <b>${esc(q.reviewedByName)}</b></div>`:''}</div>
+</body></html>`);
+  w.document.close();
+  const go=()=>{try{w.focus();w.print()}catch(e){}};
+  const im=w.document.querySelector('img');
+  if(im&&!im.complete){im.onload=go;im.onerror=go}else setTimeout(go,300);
+};
+
+/* ---------- users & permissions window (manager only) ---------- */
+let usersCache=[];
+async function renderUsersPage(){
+  const c=document.getElementById('content');if(!c)return;
+  c.innerHTML=`<div class="panel"><div class="head"><h2>${T('users')}</h2><button class="btn" onclick="sqUserForm()">＋ ${isAr()?'إنشاء حساب':'Create account'}</button></div><div id="sqUsersBody" class="empty">…</div></div>`;
+  try{
+    const snap=await window.sqFirestore.collection('users').get();
+    usersCache=snap.docs.map(d=>({uid:d.id,...d.data()}));
+    drawUsers();
+  }catch(e){
+    const b=document.getElementById('sqUsersBody');
+    if(b)b.innerHTML=`<div class="notice" style="color:#b94343">${esc(e.message||e)}</div>`;
+  }
+}
+function drawUsers(){
+  const b=document.getElementById('sqUsersBody');if(!b)return;
+  const S=PERM_SHORT();
+  const list=usersCache.slice().sort((a,z)=>(a.role===z.role?0:a.role==='manager'?-1:1)||String(a.displayName||a.email).localeCompare(String(z.displayName||z.email)));
+  b.className='';
+  b.innerHTML=`<table class="table"><tr><th>${T('name')}</th><th>${T('email')}</th><th>${T('role')}</th><th>${isAr()?'الحالة':'Status'}</th><th>${isAr()?'الصلاحيات':'Permissions'}</th><th>${T('actions')}</th></tr>${list.map(u=>{
+    const perms=u.role==='manager'?(isAr()?'كل الصلاحيات':'All'):(Object.keys(PERM_DEFAULTS).filter(k=>{const v=(u.permissions||{})[k];return v===undefined?PERM_DEFAULTS[k]:v===true}).map(k=>S[k]).join('، ')||'—');
+    return `<tr><td>${esc(u.displayName||'—')}</td><td>${esc(u.email||'')}</td><td>${u.role==='manager'?(isAr()?'مدير':'Manager'):(isAr()?'موظف':'Employee')}</td><td>${u.active===true?(isAr()?'نشط':'Active'):(isAr()?'موقوف':'Disabled')}</td><td>${esc(perms)}</td><td><button class="btn secondary" onclick="sqUserForm('${esc(u.uid)}')">${T('edit')}</button></td></tr>`;
+  }).join('')}</table>`;
+}
+window.sqUserForm=function(uid){
+  if(!isManager())return alert(managerOnlyMsg());
+  const u=uid?usersCache.find(x=>x.uid===uid):null,self=!!u&&u.uid===window.smartQuoteFirebaseUser?.uid,P=PERM_LABELS();
+  const perms=Object.assign({},PERM_DEFAULTS,u?.permissions||{});
+  modal(`<div class="head"><h2>${u?(isAr()?'تعديل الحساب والصلاحيات':'Edit account & permissions'):(isAr()?'إنشاء حساب':'Create account')}</h2><button onclick="closeM()">×</button></div>
+<div class="grid"><div class="field"><label>${T('name')}</label><input class="input" id="u_name" value="${esc(u?.displayName||'')}"></div>
+<div class="field"><label>${T('email')}</label><input class="input" id="u_email" type="email" value="${esc(u?.email||'')}" ${u?'disabled':''}></div>
+${u?'':`<div class="field"><label>${isAr()?'كلمة المرور (6 أحرف على الأقل)':'Password (min 6 characters)'}</label><input class="input" id="u_pass" type="text" autocomplete="new-password"></div>`}
+<div class="field"><label>${T('role')}</label><select id="u_role" ${self?'disabled':''}><option value="employee" ${u?.role!=='manager'?'selected':''}>${isAr()?'موظف':'Employee'}</option><option value="manager" ${u?.role==='manager'?'selected':''}>${isAr()?'مدير':'Manager'}</option></select></div></div>
+<div class="panel"><b>${isAr()?'صلاحيات الموظف':'Employee permissions'}</b>${Object.keys(PERM_DEFAULTS).map(k=>`<label style="display:block;margin:8px 0"><input type="checkbox" id="u_p_${k}" ${perms[k]?'checked':''}> ${P[k]}</label>`).join('')}<div class="tiny">${isAr()?'الإعدادات وإدارة المستخدمين للمدير فقط، والمدير يملك كل الصلاحيات.':'Settings and user management are manager-only; a manager has every permission.'}</div></div>
+<label style="display:block;margin:8px 0"><input type="checkbox" id="u_active" ${(u?u.active!==false:true)?'checked':''} ${self?'disabled':''}> ${isAr()?'الحساب نشط':'Account active'}</label>
+<button class="btn" id="u_save" onclick="sqUserSave('${u?esc(u.uid):''}')">${T('save')}</button>`);
+  modalRoot.querySelector('.box').style.width='min(720px,100%)';
+};
+window.sqUserSave=async function(uid){
+  if(!isManager())return alert(managerOnlyMsg());
+  const g=id=>document.getElementById(id),btn=g('u_save');
+  const name=g('u_name').value.trim(),role=g('u_role').value,active=g('u_active').checked;
+  const permissions={};Object.keys(PERM_DEFAULTS).forEach(k=>permissions[k]=g('u_p_'+k).checked);
+  if(!name)return alert(isAr()?'اكتب اسم المستخدم.':'Enter the user name.');
+  btn.disabled=true;
+  try{
+    if(uid){
+      const self=uid===window.smartQuoteFirebaseUser?.uid,upd={displayName:name,permissions,updatedAt:new Date().toISOString()};
+      if(!self){upd.role=role;upd.active=active}
+      await window.sqFirestore.collection('users').doc(uid).update(upd);
+    }else{
+      const email=g('u_email').value.trim(),pw=g('u_pass').value;
+      if(!email||pw.length<6)return alert(isAr()?'اكتب البريد وكلمة مرور من 6 أحرف على الأقل.':'Enter an email and a password of at least 6 characters.');
+      let sec,newUid;
+      try{
+        /* a second Firebase app instance, so creating the account does not sign the manager out */
+        sec=firebase.initializeApp(firebase.app().options,'sq-create-'+Date.now());
+        const cred=await sec.auth().createUserWithEmailAndPassword(email,pw);
+        newUid=cred.user.uid;
+        await sec.auth().signOut();
+      }catch(e){
+        const m={'auth/email-already-in-use':isAr()?'هذا البريد مستخدم بالفعل.':'This email is already in use.','auth/weak-password':isAr()?'كلمة المرور ضعيفة.':'The password is too weak.','auth/invalid-email':isAr()?'البريد غير صالح.':'The email is not valid.'}[e.code];
+        return alert(m||(e.message||String(e)));
+      }finally{try{if(sec)await sec.delete()}catch(_){}}
+      try{
+        await window.sqFirestore.collection('users').doc(newUid).set({uid:newUid,email,displayName:name,role,active,permissions,createdAt:new Date().toISOString(),createdByUid:window.smartQuoteFirebaseUser?.uid||''});
+      }catch(e){
+        return alert((isAr()?'تم إنشاء حساب الدخول لكن تعذر حفظ ملف المستخدم: ':'The login was created but the user profile could not be saved: ')+(e.message||e)+' (uid '+newUid+')');
+      }
+    }
+    closeM();renderUsersPage();
+  }catch(e){alert(e.message||String(e))}
+  finally{if(btn)btn.disabled=false}
+};
+
+/* ---------- render: hide pages the user may not open, fill the sidebar user box ---------- */
+const prevRender=window.render;
+window.render=function(p='dashboard'){
+  if(!pageAllowed(p))p='dashboard';
+  prevRender.call(this,p);
+  document.querySelectorAll('#nav button').forEach(b=>{const m=/render\('(\w+)'\)/.exec(b.getAttribute('onclick')||'');if(m&&!pageAllowed(m[1]))b.remove()});
+  hideDenied(document.getElementById('content'));
+  if(p==='users')renderUsersPage();
+  if(p==='settings'){
+    const c=document.getElementById('content');
+    if(c)c.insertAdjacentHTML('afterbegin',`<div class="notice" style="margin:12px 0">${isAr()?'الإعدادات يغيّرها المدير فقط، وتُحفظ في السحابة وتنتقل لكل الأجهزة.':'Only the manager can change these settings. They are stored in the cloud and shared with every device.'}</div>`);
+  }
+  updateUserBox();
+};
+
+/* called by the sign-in code after the account profile has been checked */
+window.sqOnLogin=async function(){
+  await loadSettings();
+  render('dashboard');
+};
+window.sqOnLogout=function(){
+  db.quotes=[];save();updateUserBox();
+};
 })();
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
@@ -260,7 +521,7 @@ window.quoteTable=function(){
  const gate=document.getElementById('firebaseAuthGate'),form=document.getElementById('firebaseLoginForm'),msg=document.getElementById('firebaseAuthMessage'),btn=document.getElementById('firebaseLoginButton');
  try { if(!firebase.apps.length)firebase.initializeApp(firebaseConfig); const auth=firebase.auth(); const firestore=firebase.firestore(); window.sqFirestore=firestore;
   window.firebaseSignOut=async function(){const out=document.getElementById('firebaseLogoutButton');if(out){out.disabled=true;out.textContent='Signing out…';}try{await auth.signOut();}catch(err){alert('Sign out failed: '+(err.message||err));}finally{if(out){out.disabled=false;out.textContent='Sign out / تسجيل خروج';}}};
-  auth.onAuthStateChanged(async user=>{ if(!user){gate.style.display='flex';window.smartQuoteFirebaseUser=null;window.smartQuoteUserProfile=null;return;} gate.style.display='flex';msg.textContent='Checking account permissions…';try{const snap=await firestore.collection('users').doc(user.uid).get();if(!snap.exists)throw new Error('No user profile found in Firestore.');const profile=snap.data()||{};if(profile.active!==true)throw new Error('This account is inactive.');if(!['manager','employee'].includes(profile.role))throw new Error('User role is missing or invalid.');window.smartQuoteFirebaseUser={uid:user.uid,email:user.email};window.smartQuoteUserProfile={uid:user.uid,email:profile.email||user.email,displayName:profile.displayName||profile.displayname||user.email,role:profile.role,active:profile.active};const quoteQuery=profile.role==='manager'?firestore.collection('quotes'):firestore.collection('quotes').where('ownerUid','==',user.uid);const quoteSnap=await quoteQuery.get();const cloudQuotes=quoteSnap.docs.map(d=>d.data());/* Privacy: cloud is the sole source for quotes after sign-in; never merge local quotes, which may belong to another account on this device. */db.quotes=cloudQuotes;save();msg.textContent='';gate.style.display='none';}catch(err){window.smartQuoteFirebaseUser=null;window.smartQuoteUserProfile=null;msg.textContent='Account profile check failed: '+(err.message||err);await auth.signOut();}});
+  auth.onAuthStateChanged(async user=>{ if(!user){gate.style.display='flex';window.smartQuoteFirebaseUser=null;window.smartQuoteUserProfile=null;if(window.sqOnLogout)window.sqOnLogout();return;} gate.style.display='flex';msg.textContent='Checking account permissions…';try{const snap=await firestore.collection('users').doc(user.uid).get();if(!snap.exists)throw new Error('No user profile found in Firestore.');const profile=snap.data()||{};if(profile.active!==true)throw new Error('This account is inactive.');if(!['manager','employee'].includes(profile.role))throw new Error('User role is missing or invalid.');window.smartQuoteFirebaseUser={uid:user.uid,email:user.email};window.smartQuoteUserProfile={uid:user.uid,email:profile.email||user.email,displayName:profile.displayName||profile.displayname||user.email,role:profile.role,active:profile.active,permissions:profile.permissions||{}};const quoteQuery=profile.role==='manager'?firestore.collection('quotes'):firestore.collection('quotes').where('ownerUid','==',user.uid);const quoteSnap=await quoteQuery.get();const cloudQuotes=quoteSnap.docs.map(d=>d.data());/* Privacy: cloud is the sole source for quotes after sign-in; never merge local quotes, which may belong to another account on this device. */db.quotes=cloudQuotes;save();try{if(window.sqOnLogin)await window.sqOnLogin()}catch(e){console.warn('Post-login setup failed',e)}msg.textContent='';gate.style.display='none';}catch(err){window.smartQuoteFirebaseUser=null;window.smartQuoteUserProfile=null;msg.textContent='Account profile check failed: '+(err.message||err);await auth.signOut();}});
   form.addEventListener('submit',async e=>{e.preventDefault();msg.textContent='';btn.disabled=true;btn.textContent='Signing in…';try{await auth.signInWithEmailAndPassword(document.getElementById('firebaseEmail').value.trim(),document.getElementById('firebasePassword').value);}catch(err){msg.textContent=err.code==='auth/invalid-credential'?'Email or password is incorrect.':(err.message||'Sign-in failed.');}finally{btn.disabled=false;btn.textContent='Sign in';}});
  } catch(err){msg.textContent='Firebase initialization failed: '+err.message;}
 })();
