@@ -78,8 +78,7 @@ function saveLogo(input){let f=input.files&&input.files[0];if(!f)return;if(!/^im
 <script>
 function prodTable(arr,priceOnly=false){return arr.length?`<table class="table"><tr><th>${T('code')}</th><th>${T('name')}</th><th>${T('main')}</th><th>${T('sub')}</th><th>Measurement</th><th>${T('consumer')}</th><th>${T('wholesale')}</th><th>${T('plus')}</th><th>Export</th>${priceOnly?'':'<th>'+T('actions')+'</th>'}</tr>${arr.map(x=>`<tr><td>${esc(x.code)}</td><td>${esc(bilingual(x))}</td><td>${esc(lang==='ar'?(x.mainAr||x.main):x.main)}</td><td>${esc(lang==='ar'?(x.subAr||x.sub):x.sub)}</td><td>${esc((x.measurements||[]).join(', '))}</td><td>${num(x.consumer).toLocaleString('en-US')}</td><td>${num(x.wholesale).toLocaleString('en-US')}</td><td>${num(x.plus).toLocaleString('en-US')}</td><td>${num(x.export??num(x.consumer)*(1-num(x.exportPct||0)/100)).toLocaleString('en-US')}</td>${priceOnly?'':`<td><button class="btn secondary" onclick="editProduct('${esc(x.code)}')">${T('edit')}</button><button class="btn danger" onclick="delProduct('${esc(x.code)}')">${T('del')}</button></td>`}</tr>`).join('')}</table>`:`<div class="empty">${T('noData')}</div>`}
 function previewDraft(){let q=window.sqDraft,ar=q.lang==='ar',labels=ar?{q:'عرض سعر',item:'الصنف',contents:'المحتويات',specs:'المواصفات',measurement:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',client:'العميل',contact:'جهة الاتصال',country:'الدولة',email:'البريد',phone:'الهاتف'}:{q:'Quotation',item:'Item',contents:'Contents',specs:'Specifications',unit:'Unit price',qty:'Qty',line:'Line total',notes:'Notes',total:'Total',delivery:'Delivery / Lead time',valid:'Validity',payment:'Payment terms',location:'Delivery location',client:'Client',contact:'Contact',country:'Country',email:'Email',phone:'Phone'};let ci=q.clientInfo||{},details=[ci.country&&`${labels.country}: ${esc(ci.country)}`,ci.contact&&`${labels.contact}: ${esc(ci.contact)}`,ci.email&&`${labels.email}: ${esc(ci.email)}`,ci.phone&&`${labels.phone}: ${esc(ci.phone)}`].filter(Boolean).join(' · '),table=`<table class="table"><tr><th>${labels.item}</th><th>${labels.contents}</th><th>${labels.specs}</th><th>${labels.measurement}</th><th>${labels.unit}</th><th>${labels.qty}</th><th>${labels.line}</th><th>${labels.notes}</th></tr>${q.items.map(i=>`<tr><td>${esc(i.name)} (${esc(i.code)})</td><td>${esc(i.contents)}</td><td>${esc(i.specs)}</td><td>${esc(i.size||i.measure||i.measurement||(db.products.find(p=>p.code===i.code)?.measurements||[]).join(', ')||'')}</td><td>${money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency)}</td><td>${i.qty.toLocaleString('en-US')}</td><td>${money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency)}</td><td>${esc(i.notes)}</td></tr>`).join('')}</table>`;modal(`<div class="head"><h2>${labels.q} · ${q.no}</h2><button onclick="closeM()">×</button></div><div id="qp" ${ar?'dir="rtl"':''}><h2>${esc(q.company)}</h2><h3>${labels.client}: ${esc(q.client)}</h3><p>${details}</p>${table}<div class="total">${labels.total}: ${money(q.total,q.currency)}</div><div class="notice">${esc(amountWords(q.total,ar,q.currency))}</div><p>${labels.delivery}: ${esc(q.delivery)} · ${labels.valid}: ${q.valid}</p><p>${labels.payment}: ${esc(q.payment)}</p><p>${labels.location}: ${esc(q.location)}</p></div><button class="btn secondary" onclick="returnDraft()">Back / Edit</button><button class="btn" onclick="saveDraftFinal()">Save</button>`);modalRoot.querySelector('.box').style.width='min(1200px,100%)'}
-function printQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return alert('Quotation not found');let ar=q.lang==='ar',ci=q.clientInfo||{},w=window.open('','_blank');if(!w)return alert('Allow popups to print/save PDF');let words=amountWords(q.total,ar,q.currency),labels=ar?{quotation:'عرض سعر',item:'الصنف',contents:'المحتويات',specs:'المواصفات',measurement:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',client:'العميل',contact:'جهة الاتصال',country:'الدولة',email:'البريد',phone:'الهاتف'}:{quotation:'Quotation',item:'Item',contents:'Contents',specs:'Specs',measurement:'Size',unit:'Unit Price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead Time',valid:'Validity',payment:'Payment',location:'Delivery Location',client:'Client',contact:'Contact',country:'Country',email:'Email',phone:'Phone'};w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(q.no)}</title><style>body{font-family:Arial;padding:28px;font-size:14px;${ar?'direction:rtl;text-align:right;':''}}table{border-collapse:collapse;width:100%;margin-top:18px}td,th{border:1px solid #777;padding:8px;text-align:${ar?'right':'left'}}h2{margin-bottom:8px}.total{font-size:20px;font-weight:bold;margin-top:16px}.words{margin:10px 0;font-weight:bold}</style></head><body><h2>${esc(q.company)}</h2><p>${esc(q.email||'')} · ${esc(q.phone||'')}</p><h2>${labels.quotation} ${esc(q.no)}</h2><p>${labels.client}: ${esc(q.client)} · ${esc(q.date)}</p><p>${ci.country?labels.country+': '+esc(ci.country)+' · ':''}${ci.contact?labels.contact+': '+esc(ci.contact)+' · ':''}${ci.email?labels.email+': '+esc(ci.email)+' · ':''}${ci.phone?labels.phone+': '+esc(ci.phone):''}</p><p>${esc(q.model)} · ${esc(q.currency)}</p><table><tr><th>${labels.item}</th><th>${labels.contents}</th><th>${labels.specs}</th><th>${labels.measurement}</th><th>${labels.unit}</th><th>${labels.qty}</th><th>${labels.line}</th><th>${labels.notes}</th></tr>${q.items.map(i=>`<tr><td>${esc(i.name)} (${esc(i.code)})</td><td>${esc(i.contents||'')}</td><td>${esc(i.specs||'')}</td><td>${esc(i.size||i.measure||i.measurement||(db.products.find(p=>p.code===i.code)?.measurements||[]).join(', ')||'')}</td><td>${money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency)}</td><td>${Number(i.qty).toLocaleString('en-US')}</td><td>${money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency)}</td><td>${esc(i.notes||'')}</td></tr>`).join('')}</table><div class="total">${labels.total}: ${money(q.total,q.currency)}</div><div class="words">${esc(words)}</div><p>${labels.delivery}: ${esc(q.delivery||'')} · ${labels.valid}: ${esc(q.valid||'')}</p><p>${labels.payment}: ${esc(q.payment||'')}</p><p>${labels.location}: ${esc(q.location||'')}</p><script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body>
-<script>
+function printQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return alert('Quotation not found');let ar=q.lang==='ar',ci=q.clientInfo||{},w=window.open('','_blank');if(!w)return alert('Allow popups to print/save PDF');let words=amountWords(q.total,ar,q.currency),labels=ar?{quotation:'عرض سعر',item:'الصنف',contents:'المحتويات',specs:'المواصفات',measurement:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',client:'العميل',contact:'جهة الاتصال',country:'الدولة',email:'البريد',phone:'الهاتف'}:{quotation:'Quotation',item:'Item',contents:'Contents',specs:'Specs',measurement:'Size',unit:'Unit Price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead Time',valid:'Validity',payment:'Payment',location:'Delivery Location',client:'Client',contact:'Contact',country:'Country',email:'Email',phone:'Phone'};w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(q.no)}</title><style>body{font-family:Arial;padding:28px;font-size:14px;${ar?'direction:rtl;text-align:right;':''}}table{border-collapse:collapse;width:100%;margin-top:18px}td,th{border:1px solid #777;padding:8px;text-align:${ar?'right':'left'}}h2{margin-bottom:8px}.total{font-size:20px;font-weight:bold;margin-top:16px}.words{margin:10px 0;font-weight:bold}</style></head><body><h2>${esc(q.company)}</h2><p>${esc(q.email||'')} · ${esc(q.phone||'')}</p><h2>${labels.quotation} ${esc(q.no)}</h2><p>${labels.client}: ${esc(q.client)} · ${esc(q.date)}</p><p>${ci.country?labels.country+': '+esc(ci.country)+' · ':''}${ci.contact?labels.contact+': '+esc(ci.contact)+' · ':''}${ci.email?labels.email+': '+esc(ci.email)+' · ':''}${ci.phone?labels.phone+': '+esc(ci.phone):''}</p><p>${esc(q.model)} · ${esc(q.currency)}</p><table><tr><th>${labels.item}</th><th>${labels.contents}</th><th>${labels.specs}</th><th>${labels.measurement}</th><th>${labels.unit}</th><th>${labels.qty}</th><th>${labels.line}</th><th>${labels.notes}</th></tr>${q.items.map(i=>`<tr><td>${esc(i.name)} (${esc(i.code)})</td><td>${esc(i.contents||'')}</td><td>${esc(i.specs||'')}</td><td>${esc(i.size||i.measure||i.measurement||(db.products.find(p=>p.code===i.code)?.measurements||[]).join(', ')||'')}</td><td>${money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency)}</td><td>${Number(i.qty).toLocaleString('en-US')}</td><td>${money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency)}</td><td>${esc(i.notes||'')}</td></tr>`).join('')}</table><div class="total">${labels.total}: ${money(q.total,q.currency)}</div><div class="words">${esc(words)}</div><p>${labels.delivery}: ${esc(q.delivery||'')} · ${labels.valid}: ${esc(q.valid||'')}</p><p>${labels.payment}: ${esc(q.payment||'')}</p><p>${labels.location}: ${esc(q.location||'')}</p><script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);w.document.close()}
 // Fixes for account identity, pending-only dashboard actions, and print authorization.
 (function(){
  const oldDashboardPendingTable=window.dashboardPendingTable;
@@ -94,9 +93,6 @@ function printQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return alert('Quota
  const oldPrint=window.printQ;
  window.printQ=function(id){const q=(db.quotes||[]).find(x=>String(x.id)===String(id));if(!q)return alert(lang==='ar'?'لم يتم العثور على عرض السعر':'Quotation not found');if(q.status!=='approved')return alert(lang==='ar'?'لا يمكن طباعة عرض قبل اعتماده من المدير':'This quotation cannot be printed until approved by a manager.');return oldPrint(id);};
 })();
-</script>
-</html>`);w.document.close()}
-function saveLogo(input){let f=input.files&&input.files[0];if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type))return alert('Please select a JPEG, PNG, or WebP image.');let r=new FileReader();r.onload=()=>{db.logo=r.result;save();render('dashboard')};r.readAsDataURL(f)}
 </script>
 <script>
 function clientSelected(){let c=db.clients.find(x=>x.name===qclient.value),isExisting=!!c;qnewclient.disabled=isExisting;qnewclient.value=isExisting?'':qnewclient.value;[['country',c?.country],['contact',c?.contact],['email',c?.email],['phone',c?.phone]].forEach(([k,v])=>{let el=document.getElementById('s_'+k);if(el){el.value=isExisting?(v||''):'';el.disabled=isExisting}})}
@@ -168,6 +164,92 @@ function addPicked(){let pick=document.getElementById('qpick'),measureSelect=doc
 let _sqExportXLSX=exportXLSX;exportXLSX=function(){if(!window.XLSX)return alert('Excel library unavailable.');let rows=db.products.map(x=>({Code:x.code,Name_EN:x.name,Name_AR:x.nameAr,Group_EN:x.main,Subgroup_EN:x.sub,Contents_EN:x.contents,Contents_AR:x.contentsAr,Specifications_EN:x.specs,Specifications_AR:x.specsAr,Consumer_EGP:x.consumer,Wholesale_Discount_Percent:x.wholesalePct,Wholesale_EGP:x.wholesale,WholesalePlus_Discount_Percent:x.plusPct,WholesalePlus_EGP:x.plus,Export_Discount_Percent:x.exportPct||0,Export_EGP:x.export??num(x.consumer)*(1-num(x.exportPct||0)/100),Measurements:(x.measurements||[]).join('|'),Notes_EN:x.notes,Notes_AR:x.notesAr}));let groups=db.groups.map(g=>({Group_EN:g.name,Group_AR:g.nameAr||'',Subgroups_EN:(g.subs||[]).join('|'),Subgroups_AR:(g.subsAr||[]).join('|')}));let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Products');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(groups),'Groups');XLSX.writeFile(wb,'SmartQuote-products-groups.xlsx')};
 let _sqImportXLSX=importXLSX;importXLSX=function(input){if(!window.XLSX)return alert('Excel library unavailable.');let f=input.files[0];if(!f)return;let rd=new FileReader();rd.onload=e=>{try{let wb=XLSX.read(e.target.result,{type:'array'}),sh=wb.Sheets.Products||wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(sh,{defval:''}),gs=wb.Sheets.Groups?XLSX.utils.sheet_to_json(wb.Sheets.Groups,{defval:''}):[];let norm=v=>String(v??'').trim(),pick=(r,ks)=>{for(let k of ks)if(norm(r[k]))return r[k];return ''};let codes=rows.map(r=>norm(pick(r,['Code','code','Product Code']))).filter(Boolean);if(!codes.length)return alert('No valid product codes found.');let unique=[...new Set(codes)];if(!confirm(`Synchronize ${unique.length} unique products; remove products absent from workbook?`))return;let groups=[];gs.forEach(r=>{let name=norm(pick(r,['Group_EN','Group','name']));if(!name)return;groups.push({name,nameAr:norm(pick(r,['Group_AR','nameAr'])),subs:norm(pick(r,['Subgroups_EN','Subgroups','subs'])).split('|').map(norm).filter(Boolean),subsAr:norm(pick(r,['Subgroups_AR','subsAr'])).split('|').map(norm).filter(Boolean)})});let next=[];rows.forEach(r=>{let code=norm(pick(r,['Code','code','Product Code']));if(!code||next.some(x=>x.code===code))return;let base=sqNum(pick(r,['Consumer_EGP','Consumer','consumer'])),wp=sqNum(pick(r,['Wholesale_Discount_Percent','wholesalePct'])),pp=sqNum(pick(r,['WholesalePlus_Discount_Percent','plusPct'])),ep=sqNum(pick(r,['Export_Discount_Percent','exportPct']));let main=norm(pick(r,['Group_EN','Group','main'])),sub=norm(pick(r,['Subgroup_EN','Subgroup','sub']));let measurements=norm(pick(r,['Measurements','Measurement','Sizes','Size','Measurements_EN'])).split(/[|;,]/).map(norm).filter(Boolean);next.push({code,name:pick(r,['Name_EN','Name','name']),nameAr:pick(r,['Name_AR','nameAr']),main,sub,contents:pick(r,['Contents_EN','contents']),contentsAr:pick(r,['Contents_AR','contentsAr']),specs:pick(r,['Specifications_EN','Specifications','specs']),specsAr:pick(r,['Specifications_AR','specsAr']),consumer:base,wholesalePct:wp,plusPct:pp,exportPct:ep,wholesale:base*(1-wp/100),plus:base*(1-pp/100),export:base*(1-ep/100),measurements,notes:pick(r,['Notes_EN','notes']),notesAr:pick(r,['Notes_AR','notesAr'])});if(main&&!groups.some(g=>g.name===main))groups.push({name:main,nameAr:'',subs:sub?[sub]:[],subsAr:[]});else if(main&&sub){let g=groups.find(g=>g.name===main);if(!g.subs.includes(sub))g.subs.push(sub)}});if(groups.length)db.groups=groups;db.products=next;save();render('products');alert(`Sync complete: ${next.length} products. Measurements imported per product.`)}catch(err){alert('Excel import failed: '+err.message)}};rd.readAsArrayBuffer(f)};
 function saveLogo(input){let f=input.files&&input.files[0];if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type))return alert('Please select a JPEG, PNG, or WebP image.');let r=new FileReader();r.onload=()=>{db.logo=r.result;save();render('dashboard')};r.readAsDataURL(f)}
+</script>
+<script>
+/* v3.7 approval gate: nobody can print or share a quotation until a manager approves it */
+(function(){
+const isAr=()=>lang==='ar';
+const findQ=id=>(db.quotes||[]).find(x=>String(x.id)===String(id));
+const isApproved=q=>!!q&&q.status==='approved';
+const statusText=s=>({pending:isAr()?'بانتظار الموافقة':'Awaiting approval',approved:isAr()?'معتمد':'Approved',rejected:isAr()?'مرفوض':'Rejected'}[s]||(isAr()?'بانتظار الموافقة':'Awaiting approval'));
+const statusColor=s=>({approved:'#138b82',rejected:'#b94343'}[s]||'#c77b24');
+const lockedMsg=()=>isAr()?'لا يمكن الطباعة أو المشاركة قبل موافقة المدير على العرض.':'Printing and sharing are disabled until a manager approves this quotation.';
+
+/* Ctrl+P / browser print menu: hide the whole page while an unapproved quotation is open */
+const css=document.createElement('style');
+css.textContent='@media print{body.sq-print-locked #app,body.sq-print-locked #modalRoot{display:none!important}body.sq-print-locked::before{content:"Printing is disabled until a manager approves this quotation. / الطباعة غير متاحة قبل موافقة المدير";display:block;padding:40px;font:20px Arial,sans-serif}}.sq-status{display:inline-block;padding:3px 10px;border-radius:99px;color:#fff;font-size:14px}';
+document.head.appendChild(css);
+
+/* the lock is released whenever another dialog opens or the dialog closes */
+const oldModal=window.modal;
+window.modal=function(){document.body.classList.remove('sq-print-locked');return oldModal.apply(this,arguments)};
+const oldClose=window.closeM;
+window.closeM=function(){document.body.classList.remove('sq-print-locked');return oldClose.apply(this,arguments)};
+
+/* a draft that has not been saved/approved yet is never printable */
+const oldPreview=window.previewDraft;
+window.previewDraft=function(){const r=oldPreview.apply(this,arguments);document.body.classList.add('sq-print-locked');return r};
+
+/* quotation window: hide Print, show status banner when not approved; add Share when approved */
+const oldView=window.viewQ;
+window.viewQ=function(id){
+  const q=findQ(id),r=oldView.apply(this,arguments);
+  if(!q)return r;
+  const box=document.querySelector('#modalRoot .box');
+  if(!box)return r;
+  const printBtn=box.querySelector('button[onclick*="printQ"]');
+  if(isApproved(q)){
+    if(printBtn)printBtn.insertAdjacentHTML('afterend',`<button class="btn secondary" onclick="shareQ('${esc(q.id)}')">${isAr()?'مشاركة':'Share'}</button>`);
+  }else{
+    document.body.classList.add('sq-print-locked');
+    box.querySelectorAll('button[onclick*="printQ"],button[onclick*="shareQ"]').forEach(b=>b.remove());
+    const head=box.querySelector('.head'),note=q.status==='rejected'&&q.approvalNote?`<br><small>${esc(q.approvalNote)}</small>`:'';
+    const html=`<div class="notice" style="border:2px solid ${statusColor(q.status)};margin:10px 0"><b>${statusText(q.status)}</b> — ${lockedMsg()}${note}</div>`;
+    if(head)head.insertAdjacentHTML('afterend',html);else box.insertAdjacentHTML('afterbegin',html);
+  }
+  return r;
+};
+
+/* last line of defence: printing is refused unless the quotation is approved */
+const prevPrint=window.printQ;
+window.printQ=function(id){
+  const q=findQ(id);
+  if(!q)return alert(isAr()?'لم يتم العثور على عرض السعر':'Quotation not found');
+  if(!isApproved(q))return alert(lockedMsg());
+  return prevPrint.apply(this,arguments);
+};
+
+/* sharing: approved quotations only (native share sheet, then clipboard, then WhatsApp link) */
+window.shareQ=async function(id){
+  const q=findQ(id);
+  if(!q)return alert(isAr()?'لم يتم العثور على عرض السعر':'Quotation not found');
+  if(!isApproved(q))return alert(lockedMsg());
+  const money2=v=>money(v,q.currency),lineOf=i=>q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP;
+  const text=[
+    q.company||'',
+    `${isAr()?'عرض سعر':'Quotation'} ${q.no} · ${q.date}`,
+    `${isAr()?'العميل':'Client'}: ${q.client}`,
+    '',
+    ...(q.items||[]).map(i=>`• ${i.name} (${i.code}) × ${Number(i.qty).toLocaleString('en-US')} = ${money2(lineOf(i))}`),
+    '',
+    `${isAr()?'الإجمالي':'Total'}: ${money2(q.total)}`,
+    `${isAr()?'الصلاحية (يوم)':'Validity (days)'}: ${q.valid||''}`,
+    `${isAr()?'شروط الدفع':'Payment'}: ${q.payment||''}`
+  ].join('\n');
+  try{if(navigator.share){await navigator.share({title:q.no,text});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text);alert(isAr()?'تم نسخ ملخص العرض':'Quotation summary copied')}
+  catch(e){window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank')}
+};
+
+/* quotations list: status column for everyone; Print / Share only for approved quotations */
+window.quoteTable=function(){
+  const list=db.quotes||[];
+  if(!list.length)return `<div class="empty">${T('noData')}</div>`;
+  const h=isAr()?{no:'رقم العرض',st:'الحالة',ac:'الإجراءات',view:'عرض',print:'طباعة / PDF',share:'مشاركة'}:{no:'Quote',st:'Status',ac:'Actions',view:'View',print:'Print / PDF',share:'Share'};
+  return `<table class="table"><tr><th>${h.no}</th><th>${T('client')}</th><th>${T('date')}</th><th>${T('model')}</th><th>${T('total')}</th><th>${h.st}</th><th>${h.ac}</th></tr>${list.map(q=>`<tr><td>${esc(q.no)}</td><td>${esc(q.client)}</td><td>${esc(q.date)}</td><td>${esc(q.model)} · ${esc(q.lang||'')}</td><td>${money(q.total,q.currency)}</td><td><span class="sq-status" style="background:${statusColor(q.status)}">${statusText(q.status)}</span>${q.status==='rejected'&&q.approvalNote?`<br><small>${esc(q.approvalNote)}</small>`:''}</td><td><button class="btn secondary" onclick="viewQ('${esc(q.id)}')">${h.view}</button>${isApproved(q)?`<button class="btn secondary" onclick="printQ('${esc(q.id)}')">${h.print}</button><button class="btn secondary" onclick="shareQ('${esc(q.id)}')">${h.share}</button>`:''}</td></tr>`).join('')}</table>`;
+};
+
+})();
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
