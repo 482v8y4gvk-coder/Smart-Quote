@@ -1,26 +1,60 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart Quote v3</title>
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Smart Quote</title>
+<meta name="theme-color" content="#14243a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Smart Quote"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js">function saveLogo(input){let f=input.files&&input.files[0];if(!f)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type))return alert('Please select a JPEG, PNG, or WebP image.');let r=new FileReader();r.onload=()=>{db.logo=r.result;save();render('dashboard')};r.readAsDataURL(f)}
 </script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f4f7fb;color:#203047;font-size:17px}.app{display:flex;min-height:100vh}.side{width:250px;background:#14243a;color:white;padding:20px;flex-shrink:0}.brand{font-size:25px;font-weight:bold;margin:8px 8px 20px}.brand span{color:#57d0c2}.nav button{display:block;width:100%;text-align:start;background:transparent;border:0;color:#d9e3ef;padding:14px;border-radius:9px;margin:4px 0;cursor:pointer;font-size:17px}.nav button.active{background:#2c405a}.main{flex:1;padding:24px;min-width:0}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.panel,.card{background:white;border:1px solid #e1e8ef;border-radius:14px;padding:18px;margin:14px 0}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.num{font-size:28px;font-weight:bold;margin-top:10px}.btn{background:#138b82;color:white;border:0;border-radius:9px;padding:12px 16px;cursor:pointer;font-size:16px;margin:2px}.secondary{background:#e9f4f3;color:#147b74}.danger{background:#b94343}.table{width:100%;border-collapse:collapse}.table td,.table th{text-align:start;padding:10px;border-bottom:1px solid #e5ebf1}.table th{color:#738197;font-size:14px}.input,select,textarea{width:100%;padding:12px;border:1px solid #dce4ed;border-radius:8px;font:inherit;font-size:16px}.field{margin:10px 0}.field label{display:block;font-weight:bold;font-size:16px;margin-bottom:5px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.modal{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:12px;z-index:5}.box{background:white;border-radius:15px;padding:20px;width:min(1000px,100%);max-height:94vh;overflow:auto}.head{display:flex;justify-content:space-between;gap:10px;align-items:center}.quote-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:6px;margin:8px 0;align-items:center}.total{font-size:26px;font-weight:bold;text-align:end;color:#138b82}.notice{background:#edf7f6;padding:12px;border-radius:10px;color:#396c68}.rtl{direction:rtl}.rtl{direction:rtl}.rtl .side{order:2;margin-left:0}.rtl .main{order:1}.rtl .nav button{text-align:right}.rtl .nav button{text-align:right}.rtl td,.rtl th{text-align:right}.empty{text-align:center;padding:25px;color:#758196}.star{color:#c43b3b}.actions{display:flex;gap:5px;flex-wrap:wrap}.tiny{font-size:14px}.rtl .top{direction:rtl}@media(max-width:750px){.cards{grid-template-columns:repeat(2,1fr)}.side{width:190px}}@media(max-width:550px){.app{display:block}.side{width:auto;padding:10px}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;width:auto}.main{padding:12px}.grid{grid-template-columns:1fr}.quote-row{grid-template-columns:1fr 1fr}.table{font-size:14px}.table td,.table th{padding:6px}}@media print{.side,.top,.btn{display:none!important}.main{padding:0}}
-</style></head><body>
+</style>
+<style id="sq-layout">
+/* v3.10 layout: direction, tablets, phones */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.app{min-height:100vh;min-height:100dvh}
+.side{display:flex;flex-direction:column;position:sticky;top:0;align-self:flex-start;height:100vh;height:100dvh;overflow-y:auto}
+/* sidebar: left in English, right in Arabic (natural order of a flex row in LTR / RTL) */
+.rtl .side,.rtl .main{order:0;margin:0}
+.rtl .nav button{text-align:right}
+.main{overflow-x:hidden}
+.panel,.box{overflow-x:auto}
+img{max-width:100%}
+.total{margin-top:12px}
+@media(max-width:1100px){.side{width:215px;padding:14px}.main{padding:18px}.cards{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:900px){.table{min-width:640px}.grid{grid-template-columns:1fr}.quote-row{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){
+  .app{display:block}
+  .side{position:sticky;top:0;z-index:4;width:auto;height:auto;padding:8px 10px;display:block;overflow:visible}
+  .brand{font-size:20px;margin:0 4px 6px}
+  .nav{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .nav button{white-space:nowrap;width:auto;padding:10px 14px;font-size:15px;margin:0}
+  .sq-userbox{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border-top:0;padding:6px 4px 0;margin-top:2px}
+  .sq-ub-mail{display:none}
+  .main{padding:12px}
+  .top h1{font-size:22px;margin:6px 0}
+  .cards{grid-template-columns:1fr 1fr}.num{font-size:22px}
+  .modal{padding:0;align-items:flex-end}
+  .box{width:100%;max-height:96vh;border-radius:16px 16px 0 0;padding:14px}
+  .btn{padding:12px 14px}
+}
+</style>
+</head><body>
 <div id="firebaseAuthGate" style="position:fixed;inset:0;z-index:99999;background:#eef3f8;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Arial,sans-serif">
  <form id="firebaseLoginForm" style="width:min(440px,100%);background:#fff;padding:26px;border-radius:16px;box-shadow:0 8px 32px #18334a22">
-  <h2 style="margin:0 0 8px;color:#203047">Smart Quote — Firebase sign in</h2>
-  <p style="color:#5c6b7a;line-height:1.5">Sign in with your Firebase Authentication email and password. This step connects authentication only; quote data is not yet synchronized to Firestore.</p>
+  <h2 style="margin:0 0 8px;color:#203047">Smart Quote — Sign in</h2>
+  <p style="color:#5c6b7a;line-height:1.5">Sign in with the email and password your manager created for you.</p>
   <label style="display:block;margin:14px 0 6px">Email</label><input id="firebaseEmail" type="email" autocomplete="username" required style="width:100%;padding:12px;border:1px solid #ccd6e0;border-radius:8px">
   <label style="display:block;margin:14px 0 6px">Password</label><input id="firebasePassword" type="password" autocomplete="current-password" required style="width:100%;padding:12px;border:1px solid #ccd6e0;border-radius:8px">
   <button id="firebaseLoginButton" type="submit" style="margin-top:18px;width:100%;padding:13px;background:#138b82;color:white;border:0;border-radius:9px;font-size:16px">Sign in</button>
   <div id="firebaseAuthMessage" role="status" style="margin-top:12px;color:#a33;line-height:1.4"></div>
  </form>
 </div>
-<div class="app" id="app"><aside class="side"><div class="brand">Smart <span>Quote</span></div><nav class="nav" id="nav"></nav></aside><main class="main"><div class="top"><div><h1 id="title"></h1><small>Smart Quotation & Pricing System</small></div><div><button class="btn secondary" onclick="setLang('en')">English</button> <button class="btn secondary" onclick="setLang('ar')">العربية</button> <button class="btn danger" id="firebaseLogoutButton" onclick="firebaseSignOut()">Sign out / تسجيل خروج</button></div></div><div class="panel" style="border:2px solid #c77b24;background:#fff8e9;color:#70430c"><strong>Approval workflow test only:</strong> approvals are stored in this browser only. This is not secured by Firebase and must not be used for real customer data.</div><div id="content"></div></main></div><div id="modalRoot"></div>
+<div class="app" id="app"><aside class="side"><div class="brand">Smart <span>Quote</span></div><nav class="nav" id="nav"></nav></aside><main class="main"><div class="top"><div><h1 id="title"></h1><small>Smart Quotation & Pricing System</small></div><div><button class="btn secondary" onclick="setLang('en')">English</button> <button class="btn secondary" onclick="setLang('ar')">العربية</button> <button class="btn danger" id="firebaseLogoutButton" onclick="firebaseSignOut()">Sign out / تسجيل خروج</button></div></div><div id="content"></div></main></div><div id="modalRoot"></div>
 <script>
 const tr={en:{dashboard:'Dashboard',quotes:'Quotations',clients:'Clients',products:'Products',prices:'Price Database',users:'Users & Permissions',settings:'Settings',new:'＋ New Quote',addClient:'＋ Add Client',addProduct:'＋ Add Product',addGroup:'＋ Add Group',import:'Import Excel',export:'Export Excel',name:'Name',code:'Code',main:'Main Group',sub:'Sub Group',contents:'Contents',specs:'Specifications',consumer:'Consumer',wholesale:'Wholesale',plus:'Wholesale Plus',notes:'Notes',qty:'Quantity',client:'Client',date:'Date',total:'Total',model:'Pricing Model',currency:'Currency',egp:'EGP',usd:'USD',rate:'USD exchange rate (EGP)',delivery:'Delivery / Lead Time',valid:'Validity (days)',payment:'Payment Terms',location:'Delivery Location',company:'Company Name',email:'Email',phone:'Phone',save:'Save',all:'All',search:'Search',words:'Amount in words',item:'Item',unit:'Unit Price',line:'Line Total',preview:'Save & Preview',admin:'Admin',sales:'Sales',viewer:'Viewer',role:'Role',error:'Complete required fields',noData:'No records yet',defaults:'Quotation Defaults',country:'Country',contact:'Contact Person',subgroup:'Subgroup',reset:'Reset demo data',saved:'Saved',terms:'Terms',lang:'Quote Language',ar:'Arabic',en:'English',edit:'Edit',del:'Delete',consumerDiscount:'Wholesale discount %',plusDiscount:'Wholesale Plus discount %',required:'Required',group:'Group',actions:'Actions'},ar:{dashboard:'لوحة التحكم',quotes:'عروض الأسعار',clients:'العملاء',products:'الأصناف',prices:'قاعدة الأسعار',users:'المستخدمون والصلاحيات',settings:'الإعدادات',new:'＋ عرض سعر جديد',addClient:'＋ إضافة عميل',addProduct:'＋ إضافة صنف',addGroup:'＋ إضافة مجموعة',import:'استيراد Excel',export:'تصدير Excel',name:'الاسم',code:'الكود',main:'المجموعة الرئيسية',sub:'المجموعة الفرعية',contents:'المحتويات',specs:'المواصفات',consumer:'المستهلك',wholesale:'الجملة',plus:'جملة الجملة',notes:'ملاحظات',qty:'العدد',client:'العميل',date:'التاريخ',total:'الإجمالي',model:'نموذج السعر',currency:'العملة',egp:'جنيه',usd:'دولار',rate:'سعر الدولار بالجنيه',delivery:'مدة الاستلام',valid:'مدة صلاحية العرض (أيام)',payment:'شروط الدفع',location:'مكان التسليم',company:'اسم الشركة',email:'البريد',phone:'الهاتف',save:'حفظ',all:'الكل',search:'بحث',words:'الإجمالي بالحروف',item:'الصنف',unit:'سعر الوحدة',line:'إجمالي الصنف',preview:'حفظ ومعاينة',admin:'مدير',sales:'مبيعات',viewer:'مشاهد',role:'الصلاحية',error:'أكمل الحقول المطلوبة',noData:'لا توجد بيانات',defaults:'إعدادات العرض',country:'الدولة',contact:'جهة الاتصال',subgroup:'المجموعة الفرعية',reset:'إعادة بيانات التجربة',saved:'تم الحفظ',terms:'الشروط',lang:'لغة العرض',ar:'العربية',en:'الإنجليزية',edit:'تعديل',del:'حذف',consumerDiscount:'خصم الجملة %',plusDiscount:'خصم جملة الجملة %',required:'إلزامي',group:'المجموعة',actions:'الإجراءات'}};
 let lang=localStorage.sqLang||'en',db=JSON.parse(localStorage.sqData||'null')||{rate:50,company:'Your Company',email:'',phone:'',delivery:'45–60 Days',valid:15,payment:'50% Advance – 50% Before Delivery',location:'Customer Warehouse',clients:[],products:[],groups:[{name:'Mattresses',nameAr:'مراتب',subs:['Hotel Mattresses','Medical Mattresses'],subsAr:['مراتب فندقية','مراتب طبية']},{name:'Pillows',nameAr:'وسائد',subs:['Fiber Pillows','Foam Pillows'],subsAr:['وسائد فايبر','وسائد فوم']}],quotes:[],users:[{name:'Administrator',email:'admin@example.com',role:'Admin'}]},page='dashboard';
 function T(k){return tr[lang][k]||k}function save(){localStorage.sqData=JSON.stringify(db)}function setLang(x){lang=x;localStorage.sqLang=x;render(page)}function esc(x){return String(x??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]))}function num(x){return Number(String(x||0).replace(/[^\d.-]/g,''))}function money(x,c){return c==='USD'?'$'+Number(x).toLocaleString('en-US',{maximumFractionDigits:2}):Number(x).toLocaleString('en-US',{maximumFractionDigits:2})+' EGP'}function bilingual(x){return lang==='ar'?(x.nameAr||x.name):(x.nameEn||x.name)}function field(k,v,type='text',required=false){return `<div class="field"><label>${T(k)}${required?' <span class="star">*</span>':''}</label><input class="input" id="s_${k}" type="${type}" value="${esc(v??'')}" ${type==='number'?'inputmode="decimal"':''}></div>`}
 function modal(html){modalRoot.innerHTML=`<div class="modal" onclick="if(event.target===this)closeM()"><div class="box">${html}</div></div>`;bindEnter()}function closeM(){modalRoot.innerHTML=''}function bindEnter(){modalRoot.querySelectorAll('input,select,textarea').forEach((el,i,a)=>el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();let nxt=[...a].find((x,j)=>j>i);if(nxt)nxt.focus();else modalRoot.querySelector('.btn:last-of-type')?.click()}}))}
-function render(p='dashboard'){page=p;app.classList.toggle('rtl',lang==='ar');document.getElementById('title').textContent=T(p);let pages=['dashboard','quotes','clients','products','prices','users','settings'];nav.innerHTML=pages.map(x=>`<button class="${x===p?'active':''}" onclick="render('${x}')">${T(x)}</button>`).join('');let c=document.getElementById('content');if(p==='dashboard')c.innerHTML=`<div class="cards"><div class="card">${T('quotes')}<div class="num">${db.quotes.length}</div></div><div class="card">${T('clients')}<div class="num">${db.clients.length}</div></div><div class="card">${T('products')}<div class="num">${db.products.length}</div></div><div class="card">${T('rate')}<div class="num">${db.rate}</div></div></div><div class="panel"><div class="head"><h2>${T('dashboard')}</h2><div><button class="btn" onclick="newQuote()">${T('new')}</button></div></div>${db.logo?`<div style="display:flex;justify-content:center;align-items:center;margin:18px 0 26px"><img src="${db.logo}" alt="Company logo" style="max-width:260px;max-height:130px;object-fit:contain"></div>`:''}<div class="notice">Cloud quote sync is enabled; access depends on Firestore rules.</div></div><div class="panel">${dashboardPendingTable()}</div>`;if(p==='quotes')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('quotes')}</h2><button class="btn" onclick="newQuote()">${T('new')}</button></div>${quoteTable()}</div>`;if(p==='clients')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('clients')}</h2><button class="btn" onclick="addClient()">${T('addClient')}</button></div><table class="table"><tr><th>${T('name')}</th><th>${T('country')}</th><th>${T('contact')}</th><th>${T('email')}</th><th>${T('actions')}</th></tr>${db.clients.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${esc(x.country)}</td><td>${esc(x.contact)}</td><td>${esc(x.email)}</td><td><button class="btn secondary" onclick="editClient(${i})">${T('edit')}</button><button class="btn danger" onclick="delClient(${i})">${T('del')}</button></td></tr>`).join('')}</table></div>`;if(p==='products')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('products')}</h2><div><button class="btn" onclick="addProduct()">${T('addProduct')}</button> <button class="btn secondary" onclick="exportXLSX()">${T('export')}</button> <button class="btn secondary" onclick="document.getElementById('file').click()">${T('import')}</button><input hidden type="file" id="file" accept=".xlsx,.xls" onchange="importXLSX(this)"></div></div><input class="input" id="searchP" placeholder="${T('search')}" oninput="filterP()"><div class="grid"><select id="fm" onchange="filterP()"><option value="">${T('all')}</option>${db.groups.map(g=>`<option value="${esc(g.name)}">${esc(lang==='ar'?(g.nameAr||g.name):g.name)}</option>`).join('')}</select><select id="fs" onchange="filterP()"><option value="">${T('all')}</option>${db.groups.flatMap(g=>g.subs||[]).map(s=>`<option>${esc(s)}</option>`).join('')}</select></div><div id="ptable">${prodTable(db.products)}</div></div><div class="panel"><div class="head"><h2>${T('main')} / ${T('sub')}</h2><button class="btn secondary" onclick="addGroup()">${T('addGroup')}</button></div>${db.groups.map((g,i)=>`<div class="panel"><b>${esc(g.name)} / ${esc(g.nameAr||'')}</b> : ${(g.subs||[]).map((s,j)=>`${esc(s)} / ${esc((g.subsAr||[])[j]||'')}`).join(' · ')}<div class="actions"><button class="btn secondary" onclick="editGroup(${i})">${T('edit')}</button><button class="btn danger" onclick="delGroup(${i})">${T('del')}</button></div></div>`).join('')}</div>`;if(p==='prices')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('prices')}</h2><button class="btn secondary" onclick="exportXLSX()">${T('export')}</button></div>${prodTable(db.products,true)}</div>`;if(p==='users')c.innerHTML=`<div class="panel"><h2>${T('users')}</h2><table class="table"><tr><th>${T('name')}</th><th>${T('email')}</th><th>${T('role')}</th></tr>${db.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td></tr>`).join('')}</table><div class="notice">Prototype user profiles only. Secure authentication/permissions require Firebase.</div></div>`;if(p==='settings')c.innerHTML=`<div class="panel"><h2>${T('settings')}</h2><div class="grid">${field('company',db.company)}${field('rate',db.rate,'number')}${field('email',db.email)}${field('phone',db.phone)}</div><button class="btn" onclick="saveSettings()">${T('save')}</button></div><button class="btn danger" onclick="resetDemo()">${T('reset')}</button>`;bindEnter()}
+function render(p='dashboard'){page=p;app.classList.toggle('rtl',lang==='ar');document.getElementById('title').textContent=T(p);let pages=['dashboard','quotes','clients','products','prices','users','settings'];nav.innerHTML=pages.map(x=>`<button class="${x===p?'active':''}" onclick="render('${x}')">${T(x)}</button>`).join('');let c=document.getElementById('content');if(p==='dashboard')c.innerHTML=`<div class="cards"><div class="card">${T('quotes')}<div class="num">${db.quotes.length}</div></div><div class="card">${T('clients')}<div class="num">${db.clients.length}</div></div><div class="card">${T('products')}<div class="num">${db.products.length}</div></div><div class="card">${T('rate')}<div class="num">${db.rate}</div></div></div><div class="panel"><div class="head"><h2>${T('dashboard')}</h2><div><button class="btn" onclick="newQuote()">${T('new')}</button></div></div>${db.logo?`<div style="display:flex;justify-content:center;align-items:center;margin:18px 0 26px"><img src="${db.logo}" alt="Company logo" style="max-width:260px;max-height:130px;object-fit:contain"></div>`:''}<div class="notice">All data is saved in the cloud (Firestore) and shared across your devices.</div></div><div class="panel">${dashboardPendingTable()}</div>`;if(p==='quotes')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('quotes')}</h2><button class="btn" onclick="newQuote()">${T('new')}</button></div>${quoteTable()}</div>`;if(p==='clients')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('clients')}</h2><button class="btn" onclick="addClient()">${T('addClient')}</button></div><table class="table"><tr><th>${T('name')}</th><th>${T('country')}</th><th>${T('contact')}</th><th>${T('email')}</th><th>${T('actions')}</th></tr>${db.clients.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${esc(x.country)}</td><td>${esc(x.contact)}</td><td>${esc(x.email)}</td><td><button class="btn secondary" onclick="editClient(${i})">${T('edit')}</button><button class="btn danger" onclick="delClient(${i})">${T('del')}</button></td></tr>`).join('')}</table></div>`;if(p==='products')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('products')}</h2><div><button class="btn" onclick="addProduct()">${T('addProduct')}</button> <button class="btn secondary" onclick="exportXLSX()">${T('export')}</button> <button class="btn secondary" onclick="document.getElementById('file').click()">${T('import')}</button><input hidden type="file" id="file" accept=".xlsx,.xls" onchange="importXLSX(this)"></div></div><input class="input" id="searchP" placeholder="${T('search')}" oninput="filterP()"><div class="grid"><select id="fm" onchange="filterP()"><option value="">${T('all')}</option>${db.groups.map(g=>`<option value="${esc(g.name)}">${esc(lang==='ar'?(g.nameAr||g.name):g.name)}</option>`).join('')}</select><select id="fs" onchange="filterP()"><option value="">${T('all')}</option>${db.groups.flatMap(g=>g.subs||[]).map(s=>`<option>${esc(s)}</option>`).join('')}</select></div><div id="ptable">${prodTable(db.products)}</div></div><div class="panel"><div class="head"><h2>${T('main')} / ${T('sub')}</h2><button class="btn secondary" onclick="addGroup()">${T('addGroup')}</button></div>${db.groups.map((g,i)=>`<div class="panel"><b>${esc(g.name)} / ${esc(g.nameAr||'')}</b> : ${(g.subs||[]).map((s,j)=>`${esc(s)} / ${esc((g.subsAr||[])[j]||'')}`).join(' · ')}<div class="actions"><button class="btn secondary" onclick="editGroup(${i})">${T('edit')}</button><button class="btn danger" onclick="delGroup(${i})">${T('del')}</button></div></div>`).join('')}</div>`;if(p==='prices')c.innerHTML=`<div class="panel"><div class="head"><h2>${T('prices')}</h2><button class="btn secondary" onclick="exportXLSX()">${T('export')}</button></div>${prodTable(db.products,true)}</div>`;if(p==='users')c.innerHTML=`<div class="panel"><h2>${T('users')}</h2><table class="table"><tr><th>${T('name')}</th><th>${T('email')}</th><th>${T('role')}</th></tr>${db.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td></tr>`).join('')}</table><div class="notice">Prototype user profiles only. Secure authentication/permissions require Firebase.</div></div>`;if(p==='settings')c.innerHTML=`<div class="panel"><h2>${T('settings')}</h2><div class="grid">${field('company',db.company)}${field('rate',db.rate,'number')}${field('email',db.email)}${field('phone',db.phone)}</div><button class="btn" onclick="saveSettings()">${T('save')}</button></div><button class="btn danger" onclick="resetDemo()">${T('reset')}</button>`;bindEnter()}
 function dashboardPendingTable(){const pending=(db.quotes||[]).filter(q=>(q.status||'pending')==='pending');if(!pending.length)return `<div class="empty">${lang==='ar'?'لا توجد عروض بانتظار الموافقة':'No quotations awaiting approval'}</div>`;const manager=window.smartQuoteUserProfile?.role==='manager';return `<h3>${lang==='ar'?'عروض بانتظار الموافقة':'Pending approval'}</h3><table class="table"><tr><th>Quote</th><th>${T('client')}</th><th>${T('date')}</th><th>${T('total')}</th><th>Status</th><th>${T('actions')}</th></tr>${pending.map(q=>`<tr><td>${esc(q.no)}</td><td>${esc(q.client)}</td><td>${esc(q.date)}</td><td>${money(q.total,q.currency)}</td><td>${esc(q.status||'pending')}</td><td><button class="btn secondary" onclick="viewQ('${q.id}')">View</button>${manager?`<button class="btn" onclick="setQuoteStatus('${q.id}','approved')">Approve</button><button class="btn danger" onclick="setQuoteStatus('${q.id}','rejected')">Reject</button>`:''}</td></tr>`).join('')}</table>`}
 function quoteTable(){const shown=(db.quotes||[]).filter(q=>(q.status||'pending')!=='pending');return shown.length?`<table class="table"><tr><th>Quote</th><th>${T('client')}</th><th>${T('date')}</th><th>${T('model')}</th><th>${T('total')}</th><th>Status</th><th>Actions</th></tr>${shown.map(q=>`<tr><td>${esc(q.no)}</td><td>${esc(q.client)}</td><td>${esc(q.date)}</td><td>${T(q.model)} · ${q.lang||''}</td><td>${money(q.total,q.currency)}</td><td>${esc(q.status||'approved')}${q.approvalNote?`<br><small>${esc(q.approvalNote)}</small>`:''}</td><td><button class="btn secondary" onclick="viewQ('${q.id}')">View</button>${(q.status||'approved')==='approved'?`<button class="btn secondary" onclick="printQ('${q.id}')">Print / PDF</button>`:''}</td></tr>`).join('')}</table>`:`<div class="empty">${lang==='ar'?'لا توجد عروض معتمدة أو مرفوضة':'No approved or rejected quotations yet'}</div>`}
 async function setQuoteStatus(id,status){const profile=window.smartQuoteUserProfile,uid=window.smartQuoteFirebaseUser?.uid;if(!profile||profile.role!=='manager'||profile.active!==true)return alert('Only an active manager can approve or reject quotes.');if(!['approved','rejected'].includes(status))return alert('Invalid quote status.');let q=db.quotes.find(x=>String(x.id)===String(id));if(!q)return alert('Quote not found.');let note=status==='rejected'?prompt('Reason for rejection (visible to the employee):','')||'':'';const reviewedAt=new Date().toISOString();try{if(!window.sqFirestore)throw new Error('Firestore is not ready.');await window.sqFirestore.collection('quotes').doc(String(id)).update({status,approvalNote:note,approvedAt:status==='approved'?reviewedAt:null,reviewedByUid:uid,reviewedByName:profile.displayName||profile.email||'Manager',reviewedAt});q.status=status;q.approvalNote=note;q.approvedAt=status==='approved'?reviewedAt:null;q.reviewedByUid=uid;q.reviewedByName=profile.displayName||profile.email||'Manager';q.reviewedAt=reviewedAt;save();render(status==='approved'?'dashboard':'dashboard');}catch(err){alert('Cloud status update failed: '+(err.message||err));}}
@@ -256,12 +290,13 @@ const PERM_LABELS=()=>({
 });
 const PERM_SHORT=()=>({createQuotes:isAr()?'العروض':'Quotes',manageClients:isAr()?'العملاء':'Clients',productsAccess:isAr()?'الأصناف':'Products'});
 const can=p=>{const u=prof();if(!u)return false;if(u.role==='manager')return true;const v=(u.permissions||{})[p];return v===undefined?PERM_DEFAULTS[p]:v===true};
+window.sqCan=can;
 const managerOnlyMsg=()=>isAr()?'هذا الإجراء للمدير فقط.':'Only the manager can do this.';
 const noPermMsg=()=>isAr()?'ليست لديك صلاحية لهذا الإجراء.':'You do not have permission for this action.';
 
 /* ---------- styles: user box at the bottom of the sidebar ---------- */
 const css=document.createElement('style');
-css.textContent='.side{display:flex;flex-direction:column;position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto}.sq-userbox{margin-top:auto;padding:14px 8px 4px;border-top:1px solid #2c405a;color:#d9e3ef}.sq-ub-name{font-weight:bold;font-size:17px;word-break:break-word}.sq-ub-role{color:#57d0c2;font-size:14px;margin-top:2px}.sq-ub-mail{font-size:12px;opacity:.7;word-break:break-all;margin-top:2px}@media(max-width:550px){.side{display:block;position:static;height:auto}.sq-userbox{margin-top:8px;padding:8px}}';
+css.textContent='.sq-userbox{margin-top:auto;padding:14px 8px 4px;border-top:1px solid #2c405a;color:#d9e3ef}.sq-ub-name{font-weight:bold;font-size:17px;word-break:break-word}.sq-ub-role{color:#57d0c2;font-size:14px;margin-top:2px}.sq-ub-mail{font-size:12px;opacity:.7;word-break:break-all;margin-top:2px}';
 document.head.appendChild(css);
 
 function updateUserBox(){
@@ -291,42 +326,11 @@ function hideDenied(root){
   Object.entries(GUARDS).forEach(([perm,names])=>{if(can(perm))return;names.forEach(n=>root.querySelectorAll(`button[onclick^="${n}("]`).forEach(b=>b.remove()))});
 }
 
-/* ---------- company settings: manager only, shared with every device through Firestore ---------- */
-const SETTINGS_KEYS=['company','email','phone','rate','delivery','valid','payment','location','quoteOptions'];
-async function pushSettings(){
-  if(!isManager()||!window.sqFirestore)return;
-  const d={};
-  SETTINGS_KEYS.forEach(k=>{if(db[k]!==undefined)d[k]=db[k]});
-  d.logo=db.logo||'';
-  d.updatedAt=new Date().toISOString();
-  d.updatedByUid=window.smartQuoteFirebaseUser?.uid||'';
-  await window.sqFirestore.collection('settings').doc('main').set(JSON.parse(JSON.stringify(d)));
-}
-async function loadSettings(){
-  if(!window.sqFirestore)return;
-  const ref=window.sqFirestore.collection('settings').doc('main');
-  let snap;
-  try{snap=await ref.get()}catch(e){console.warn('Company settings could not be read from the cloud',e);return}
-  if(snap.exists){
-    const d=snap.data()||{};
-    SETTINGS_KEYS.forEach(k=>{if(d[k]!==undefined)db[k]=d[k]});
-    if(d.logo)db.logo=d.logo;else delete db.logo;
-    save();
-  }else if(isManager()){
-    try{await pushSettings()}catch(e){console.warn('Company settings could not be uploaded',e)}
-  }
-}
+/* ---------- company settings: manager only (uploaded by the v3.9 sync layer) ---------- */
 ['saveSettings','saveQuoteOptions'].forEach(n=>{
   const o=window[n];
-  window[n]=function(){
-    if(!isManager())return alert(managerOnlyMsg());
-    const r=o.apply(this,arguments);
-    pushSettings().catch(e=>alert((isAr()?'تعذر حفظ الإعدادات في السحابة: ':'Cloud settings save failed: ')+(e.message||e)));
-    return r;
-  };
+  window[n]=function(){if(!isManager())return alert(managerOnlyMsg());return o.apply(this,arguments)};
 });
-const oldReset=window.resetDemo;
-window.resetDemo=function(){if(!isManager())return alert(managerOnlyMsg());return oldReset.apply(this,arguments)};
 
 window.saveLogo=function(input){
   if(!isManager())return alert(managerOnlyMsg());
@@ -341,8 +345,7 @@ window.saveLogo=function(input){
       ctx.drawImage(img,0,0,cv.width,cv.height);
       let url=cv.toDataURL('image/png');
       if(url.length>700000){ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);url=cv.toDataURL('image/jpeg',0.85)}
-      db.logo=url;save();
-      pushSettings().catch(e=>alert((isAr()?'تعذر حفظ الشعار في السحابة: ':'Cloud logo save failed: ')+(e.message||e))).finally(()=>render('settings'));
+      db.logo=url;save();render('settings');
     };
     img.onerror=()=>alert(isAr()?'تعذر قراءة الصورة.':'Could not read the image.');
     img.src=rd.result;
@@ -502,14 +505,217 @@ window.render=function(p='dashboard'){
   updateUserBox();
 };
 
-/* called by the sign-in code after the account profile has been checked */
+})();
+</script>
+<script>
+/* v3.9 full Firestore sync: clients, products, groups, company settings and quotations are shared live between devices.
+   Nothing is stored on the device: save() only schedules an upload to the cloud. */
+(function(){
+const ar=()=>lang==='ar';
+const prof=()=>window.smartQuoteUserProfile||null;
+const isManager=()=>prof()?.role==='manager';
+const fs=()=>window.sqFirestore;
+const uid=()=>window.smartQuoteFirebaseUser?.uid||'';
+const cmp=(f,num)=>(a,b)=>String(f(a)).localeCompare(String(f(b)),undefined,{numeric:!!num});
+const COLS={
+  clients:{key:x=>x.name,sort:cmp(x=>x.name),write:()=>isManager()||window.sqCan('manageClients')||window.sqCan('createQuotes')},
+  products:{key:x=>x.code,sort:cmp(x=>x.code,true),write:()=>isManager()||window.sqCan('productsAccess')},
+  groups:{key:x=>x.name,sort:cmp(x=>x.name),write:()=>isManager()||window.sqCan('productsAccess')}
+};
+const SETTINGS_KEYS=['company','email','phone','rate','delivery','valid','payment','location','quoteOptions'];
+const synced={clients:new Map(),products:new Map(),groups:new Map()};
+let syncedSettings='',unsubs=[],suspended=true,initialized=false,timer=null,busy=false,again=false,alerted=false,loadErr=false,pushErr=false,lastState='ok';
+const idOf=k=>encodeURIComponent(String(k)).replace(/\./g,'%2E').replace(/^__/,'%5F%5F');
+const settingsObj=()=>{const d={};SETTINGS_KEYS.forEach(k=>{if(db[k]!==undefined)d[k]=db[k]});d.logo=db.logo||'';return d};
+
+/* ---------- status indicator next to the sign-out button ---------- */
+function setStatus(state,err){
+  lastState=state;
+  let el=document.getElementById('sqSyncStatus');
+  if(!el){
+    const holder=document.querySelector('.top > div:last-child');if(!holder)return;
+    el=document.createElement('span');el.id='sqSyncStatus';el.className='tiny';el.style.cssText='margin:0 8px;white-space:nowrap';holder.prepend(el);
+  }
+  const m={ok:[ar()?'● متصل بالسحابة':'● Cloud connected','#138b82'],busy:[ar()?'● جارٍ الحفظ…':'● Saving…','#c77b24'],error:[ar()?'● خطأ في المزامنة':'● Sync error','#b94343']}[state];
+  el.textContent=m[0];el.style.color=m[1];el.title=err?String(err.message||err):'';
+  if(state==='error'&&!alerted){alerted=true;alert((ar()?'تعذرت المزامنة مع السحابة: ':'Cloud sync failed: ')+(err?.message||err))}
+}
+window.sqRefreshStatus=()=>{if(prof())setStatus(lastState)};
+
+/* ---------- upload: save() now means "send what changed to the cloud" ---------- */
+window.save=function(){
+  if(suspended||!fs()||!prof())return;
+  clearTimeout(timer);timer=setTimeout(flush,700);
+};
+async function flush(){
+  clearTimeout(timer);
+  if(busy){again=true;return}
+  busy=true;setStatus('busy');
+  try{do{again=false;await pushAll()}while(again);pushErr=false;setStatus('ok')}
+  catch(e){pushErr=true;console.warn('Cloud save failed',e);setStatus('error',e)}
+  finally{busy=false}
+}
+async function pushAll(){
+  for(const c of Object.keys(COLS)){
+    const cfg=COLS[c];if(!cfg.write())continue;
+    const cur=new Map();
+    (db[c]||[]).forEach(x=>{const k=cfg.key(x);if(k===undefined||k===null||String(k)==='')return;cur.set(idOf(k),JSON.stringify(x))});
+    const ops=[];
+    cur.forEach((json,id)=>{if(synced[c].get(id)!==json)ops.push({t:'set',id,json})});
+    synced[c].forEach((json,id)=>{if(!cur.has(id))ops.push({t:'del',id})});
+    for(let i=0;i<ops.length;i+=400){
+      const chunk=ops.slice(i,i+400),batch=fs().batch();
+      chunk.forEach(o=>{const ref=fs().collection(c).doc(o.id);if(o.t==='set')batch.set(ref,JSON.parse(o.json));else batch.delete(ref)});
+      await batch.commit();
+      chunk.forEach(o=>{if(o.t==='set')synced[c].set(o.id,o.json);else synced[c].delete(o.id)});
+    }
+  }
+  if(isManager()){
+    const j=JSON.stringify(settingsObj());
+    if(j!==syncedSettings){
+      await fs().collection('settings').doc('main').set({...JSON.parse(j),updatedAt:new Date().toISOString(),updatedByUid:uid()});
+      syncedSettings=j;
+    }
+  }
+}
+
+/* ---------- download: live listeners ---------- */
+let rt=null;
+function softRender(){
+  clearTimeout(rt);
+  rt=setTimeout(()=>{
+    if(!prof())return;
+    const mr=document.getElementById('modalRoot');if(mr&&mr.querySelector('.modal'))return;
+    const a=document.activeElement,content=document.getElementById('content');
+    if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&content&&content.contains(a))return;
+    render(page);
+  },300);
+}
+function applyChange(c,ch){
+  if(ch.doc.metadata.hasPendingWrites)return false;
+  const cfg=COLS[c],id=ch.doc.id,arr=db[c],i=arr.findIndex(x=>{const k=cfg.key(x);return k!==undefined&&k!==null&&idOf(k)===id});
+  if(ch.type==='removed'){if(i>=0)arr.splice(i,1);synced[c].delete(id);return true}
+  const data=ch.doc.data();
+  if(i>=0)arr[i]=data;else arr.push(data);
+  synced[c].set(id,JSON.stringify(data));
+  return true;
+}
+function listenCol(c){
+  return new Promise(resolve=>{
+    let first=true;
+    unsubs.push(fs().collection(c).onSnapshot(snap=>{
+      if(first){
+        first=false;
+        synced[c]=new Map(snap.docs.map(d=>[d.id,JSON.stringify(d.data())]));
+        if(snap.empty&&!initialized&&isManager()){/* first ever login of the manager: this device's data seeds the cloud */}
+        else db[c]=snap.docs.map(d=>d.data()).sort(COLS[c].sort);
+        resolve();return;
+      }
+      let changed=false;
+      snap.docChanges().forEach(ch=>{if(applyChange(c,ch))changed=true});
+      if(changed){db[c].sort(COLS[c].sort);softRender()}
+    },err=>{console.warn(c,'listener failed',err);loadErr=true;setStatus('error',err);resolve()}));
+  });
+}
+function listenSettings(){
+  return new Promise(resolve=>{
+    let first=true;
+    unsubs.push(fs().collection('settings').doc('main').onSnapshot(snap=>{
+      const remote=!snap.metadata.hasPendingWrites;
+      if(snap.exists&&(first||remote)){
+        const d=snap.data()||{};
+        SETTINGS_KEYS.forEach(k=>{if(d[k]!==undefined)db[k]=d[k]});
+        if(d.logo)db.logo=d.logo;else delete db.logo;
+        syncedSettings=JSON.stringify(settingsObj());
+        if(!first)softRender();
+      }
+      if(first){first=false;resolve()}
+    },err=>{console.warn('settings listener failed',err);loadErr=true;setStatus('error',err);resolve()}));
+  });
+}
+function listenQuotes(){
+  return new Promise(resolve=>{
+    let first=true;
+    const q=isManager()?fs().collection('quotes'):fs().collection('quotes').where('ownerUid','==',uid());
+    unsubs.push(q.onSnapshot(snap=>{
+      db.quotes=snap.docs.map(d=>d.data()).sort((a,b)=>(Number(a.id)-Number(b.id))||String(a.no).localeCompare(String(b.no)));
+      if(first){first=false;resolve()}else if(!snap.metadata.hasPendingWrites)softRender();
+    },err=>{console.warn('quotes listener failed',err);loadErr=true;setStatus('error',err);resolve()}));
+  });
+}
+function stopAll(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[]}
+
+/* ---------- quotation numbers: one shared counter per year, so devices never repeat a number ---------- */
+async function nextQuoteNo(year){
+  const ref=fs().collection('counters').doc('q'+year);
+  const n=await fs().runTransaction(async tx=>{
+    const s=await tx.get(ref);
+    if(!s.exists){
+      if(!isManager())throw new Error(ar()?'يجب أن يفتح المدير البرنامج مرة واحدة أولاً لتفعيل ترقيم العروض.':'The manager must open the app once to start quotation numbering.');
+      tx.set(ref,{n:1});return 1;
+    }
+    const v=(s.data().n||0)+1;tx.update(ref,{n:v});return v;
+  });
+  return `QT-${year}-${String(n).padStart(3,'0')}`;
+}
+async function ensureCounter(){
+  const y=new Date().getFullYear(),ref=fs().collection('counters').doc('q'+y),s=await ref.get();
+  if(s.exists)return;
+  let max=0;(db.quotes||[]).forEach(q=>{const m=/^QT-(\d{4})-(\d+)$/.exec(q.no||'');if(m&&Number(m[1])===y)max=Math.max(max,Number(m[2]))});
+  await ref.set({n:max});
+}
+const numbered=new WeakSet(),prevFinal=window.saveDraftFinal;
+window.saveDraftFinal=async function(){
+  const q=window.sqDraft;
+  if(q&&!q.editedByAdmin&&!numbered.has(q)){
+    try{q.no=await nextQuoteNo(new Date().getFullYear());numbered.add(q)}
+    catch(e){return alert((ar()?'تعذر الحصول على رقم العرض: ':'Could not get a quotation number: ')+(e.message||e))}
+  }
+  return prevFinal.apply(this,arguments);
+};
+
+/* ---------- login / logout hooks called by the sign-in code ---------- */
 window.sqOnLogin=async function(){
-  await loadSettings();
+  stopAll();suspended=true;loadErr=false;pushErr=false;alerted=false;setStatus('busy');
+  try{const s=await fs().collection('settings').doc('main').get();initialized=s.exists}
+  catch(e){console.warn('settings check failed',e);loadErr=true;initialized=true;setStatus('error',e)}
+  await Promise.all([listenSettings(),...Object.keys(COLS).map(listenCol),listenQuotes()]);
+  suspended=false;
+  if(isManager()&&!loadErr){
+    try{await ensureCounter()}catch(e){console.warn('counter setup failed',e)}
+    await flush();                       // uploads this device's old data the very first time only
+  }
+  if(!loadErr&&!pushErr)localStorage.removeItem('sqData');   // nothing stays on this device
+  if(!loadErr&&!pushErr)setStatus('ok');
   render('dashboard');
 };
 window.sqOnLogout=function(){
-  db.quotes=[];save();updateUserBox();
+  stopAll();suspended=true;clearTimeout(timer);
+  Object.keys(synced).forEach(c=>synced[c]=new Map());syncedSettings='';
+  db.clients=[];db.products=[];db.groups=[];db.quotes=[];delete db.logo;
+  const el=document.getElementById('sqSyncStatus');if(el)el.textContent='';
+  try{render('dashboard')}catch(e){}
 };
+})();
+</script>
+<script>
+/* v3.10 layout direction (Arabic: sidebar on the right, English: on the left) and PWA registration */
+(function(){
+const prevRender=window.render;
+window.render=function(p){
+  const dir=lang==='ar'?'rtl':'ltr';
+  document.documentElement.lang=lang;
+  document.documentElement.dir=dir;
+  prevRender.apply(this,arguments);
+  /* the "reset local data" button makes no sense now that everything lives in the cloud */
+  document.querySelectorAll('button[onclick="resetDemo()"]').forEach(b=>b.remove());
+  if(window.sqRefreshStatus)window.sqRefreshStatus();
+};
+document.documentElement.lang=lang;
+document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(e=>console.warn('Service worker not registered',e)));
+}
 })();
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
