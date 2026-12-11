@@ -1233,3 +1233,22 @@ window.sqAddAllSizes=function(){
 };
 })();
 </script>
+<script>
+/* v3.17: products-page sub-group filter follows the chosen main group */
+(function(){
+function fill(){
+  const fm=document.getElementById('fm'),fs=document.getElementById('fs');if(!fm||!fs)return;
+  const ar=document.documentElement.lang==='ar'||(typeof lang!=='undefined'&&lang==='ar');
+  const gs=fm.value?db.groups.filter(g=>g.name===fm.value):db.groups;
+  const seen=new Set(),opts=[];
+  gs.forEach(g=>(g.subs||[]).forEach((x,i)=>{if(seen.has(x))return;seen.add(x);opts.push(`<option value="${esc(x)}">${esc(ar?((g.subsAr||[])[i]||x):x)}</option>`)}));
+  const cur=fs.value;
+  fs.innerHTML=`<option value="">${T('all')}</option>`+opts.join('');
+  fs.value=seen.has(cur)?cur:'';
+}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='fm'){fill();filterP()}});
+const o=window.render;
+window.render=function(){const r=o.apply(this,arguments);if(document.getElementById('fs'))fill();return r};
+})();
+</script>
+
