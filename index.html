@@ -1117,3 +1117,19 @@ const oLogin=window.sqOnLogin;
 if(typeof oLogin==='function')window.sqOnLogin=async function(){const r=await oLogin.apply(this,arguments);setTimeout(freeze,2500);setTimeout(freeze,8000);return r};
 })();
 </script>
+<script>
+/* v3.15 products synced from the costing program: price is read-only here */
+(function(){
+const o=window.productForm||productForm;
+window.productForm=productForm=function(x){
+  const r=o.apply(this,arguments);
+  if(x&&x.source==='costing'){
+    const c=document.getElementById('s_consumer');
+    if(c){c.readOnly=true;c.style.background='#eef2f6';
+      const n=document.createElement('div');n.className='tiny';n.style.cssText='color:#8a5a00;margin-top:4px';
+      n.textContent=(typeof lang!=='undefined'&&lang==='ar')?'🔗 سعر المستهلك يأتي من برنامج التكاليف ولا يُعدَّل هنا. عدّله في برنامج التكاليف.':'🔗 The consumer price comes from the costing program. Change it there.';
+      c.parentNode.appendChild(n)}
+  }
+  return r};
+})();
+</script>
