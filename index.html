@@ -162,7 +162,7 @@ function saveProduct(oldcode=''){let code=s_code.value.trim(),base=num(s_consume
 function exportXLSX(){if(!window.XLSX)return alert('Excel library unavailable. Check internet connection.');let rows=db.products.map(x=>({Code:x.code,Name_EN:x.name,Name_AR:x.nameAr,Group_EN:x.main,Subgroup_EN:x.sub,Contents_EN:x.contents,Contents_AR:x.contentsAr,Specifications_EN:x.specs,Specifications_AR:x.specsAr,Consumer_EGP:x.consumer,Wholesale_Discount_Percent:x.wholesalePct,Wholesale_EGP:x.wholesale,WholesalePlus_Discount_Percent:x.plusPct,WholesalePlus_EGP:x.plus,Export_Discount_Percent:x.exportPct||0,Export_EGP:x.export??num(x.consumer)*(1-num(x.exportPct||0)/100),Notes_EN:x.notes,Notes_AR:x.notesAr}));let groups=db.groups.map(g=>({Group_EN:g.name,Group_AR:g.nameAr||'',Subgroups_EN:(g.subs||[]).join('|'),Subgroups_AR:(g.subsAr||[]).join('|')}));let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Products');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(groups),'Groups');XLSX.writeFile(wb,'SmartQuote-products-groups.xlsx')}
 function importXLSX(input){if(!window.XLSX)return alert('Excel library unavailable.');let f=input.files[0];if(!f)return;let rd=new FileReader();rd.onload=e=>{try{let wb=XLSX.read(e.target.result,{type:'array'}),pSheet=wb.Sheets.Products||wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(pSheet,{defval:''}),gSheet=wb.Sheets.Groups,groupRows=gSheet?XLSX.utils.sheet_to_json(gSheet,{defval:''}):[];let codes=rows.map(r=>String(r.Code||r.code||'').trim()).filter(Boolean);if(!codes.length)return alert('No valid product codes found. Import cancelled.');let msg=`Excel sync will: update matching codes, add new codes, and DELETE ${db.products.filter(p=>!codes.includes(String(p.code))).length} existing products absent from this workbook.\nGroups will also be synchronized from the Groups sheet (if present).\nContinue?`;if(!confirm(msg))return;let importedGroups=[];groupRows.forEach(r=>{let name=String(r.Group_EN||r.name||'').trim();if(!name)return;let subs=String(r.Subgroups_EN||r.subs||'').split('|').map(s=>s.trim()).filter(Boolean),subsAr=String(r.Subgroups_AR||r.subsAr||'').split('|').map(s=>s.trim()).filter(Boolean);importedGroups.push({name,nameAr:String(r.Group_AR||r.nameAr||''),subs,subsAr})});if(importedGroups.length)db.groups=importedGroups;let next=[];rows.forEach(r=>{let code=String(r.Code||r.code||'').trim();if(!code)return;let base=num(r.Consumer_EGP||r.consumer||r.Consumer),wp=num(r.Wholesale_Discount_Percent||r.wholesalePct||0),pp=num(r.WholesalePlus_Discount_Percent||r.plusPct||0),ep=num(r.Export_Discount_Percent||r.exportPct||0);let obj={code,name:r.Name_EN||r.name||'',nameAr:r.Name_AR||r.nameAr||'',main:r.Group_EN||r.main||'',mainAr:r.Group_AR||'',sub:r.Subgroup_EN||r.sub||'',subAr:r.Subgroup_AR||'',contents:r.Contents_EN||r.contents||'',contentsAr:r.Contents_AR||r.contentsAr||'',specs:r.Specifications_EN||r.specs||'',specsAr:r.Specifications_AR||r.specsAr||'',consumer:base,wholesalePct:wp,plusPct:pp,exportPct:ep,wholesale:base*(1-wp/100),plus:base*(1-pp/100),export:base*(1-ep/100),notes:r.Notes_EN||r.notes||'',notesAr:r.Notes_AR||r.notesAr||''};next.push(obj)});db.products=next;save();render('products');alert(`Excel synchronization complete. ${next.length} products now in database.`)}catch(err){alert('Excel import failed: '+err.message)}};rd.readAsArrayBuffer(f)}
 /* Currency-aware totals and stored client information in saved quote display */
-function viewQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return alert('Quotation not found');let ar=q.lang==='ar',txt=ar?{quotation:'عرض سعر',item:'الصنف',contents:'المحتويات',specs:'المواصفات',measurement:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',model:'نموذج السعر',client:'العميل',contact:'جهة الاتصال',country:'الدولة',email:'البريد',phone:'الهاتف'}:{quotation:'Quotation',item:'Item',contents:'Contents',specs:'Specifications',measurement:'Size',unit:'Unit Price',qty:'Quantity',line:'Line Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead Time',valid:'Validity',payment:'Payment Terms',location:'Delivery Location',model:'Pricing Model',client:'Client',contact:'Contact',country:'Country',email:'Email',phone:'Phone'};let rows=q.items.map(i=>`<tr><td>${esc(i.name)} ${esc(i.code)}</td><td>${esc(i.contents)}</td><td>${esc(i.specs)}</td><td>${esc(i.size||i.measure||i.measurement||(q.sizeFrozen?[]:(db.products.find(p=>p.code===i.code)?.measurements||[])).join(', ')||'')}</td><td>${money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency)}</td><td>${Number(i.qty).toLocaleString('en-US')}</td><td>${money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency)}</td><td>${esc(i.notes)}</td></tr>`).join(''),words=amountWords(q.total,ar,q.currency),clientSnap=q.clientInfo||{};modal(`<div class="head"><h2>${esc(q.no)}</h2><button onclick="closeM()">×</button></div>${q.editedByAdmin?`<div class="notice">${esc(q.editLabel||'Edited by Admin')}</div>`:''}<div id="qp" ${ar?'dir="rtl"':''}><div class="grid"><div><h2>${esc(q.company)}</h2>${esc(q.email||'')} ${esc(q.phone||'')}</div><div><h2>${txt.quotation}</h2>${esc(q.no)} · ${esc(q.date)}</div></div><hr><h3>${txt.client}: ${esc(q.client)}</h3><div>${[clientSnap.country&&`${txt.country}: ${esc(clientSnap.country)}`,clientSnap.contact&&`${txt.contact}: ${esc(clientSnap.contact)}`,clientSnap.email&&`${txt.email}: ${esc(clientSnap.email)}`,clientSnap.phone&&`${txt.phone}: ${esc(clientSnap.phone)}`].filter(Boolean).join(' · ')}</div><p>${txt.model}: ${esc(q.model)} · ${esc(q.currency)}</p><table class="table"><tr><th>${txt.item}</th><th>${txt.contents}</th><th>${txt.specs}</th><th>${txt.measurement}</th><th>${txt.unit}</th><th>${txt.qty}</th><th>${txt.line}</th><th>${txt.notes}</th></tr>${rows}</table><div class="total">${txt.total}: ${money(q.total,q.currency)}</div><div class="notice">${esc(words)}</div><hr><p>${txt.delivery}: ${esc(q.delivery)} · ${txt.valid}: ${q.valid}</p><p>${txt.payment}: ${esc(q.payment)}</p><p>${txt.location}: ${esc(q.location)}</p></div><button class="btn" onclick="printQ('${q.id}')">PDF / Print</button><button class="btn secondary" onclick="adminEditQ('${q.id}')">Edit (Admin)</button><button class="btn secondary" onclick="closeM();render('quotes')">Back to list</button>`);modalRoot.querySelector('.box').style.width='min(1200px,100%)'}
+function viewQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return alert('Quotation not found');modal(`<div class="head"><h2>${esc(q.no)}</h2><button onclick="closeM()">×</button></div>${q.editedByAdmin?`<div class="notice">${esc(q.editLabel||'Edited by Admin')}</div>`:''}<div id="qp">${window.sqQuoteHTML(q)}</div><button class="btn" onclick="printQ('${q.id}')">PDF / Print</button><button class="btn secondary" onclick="adminEditQ('${q.id}')">Edit (Admin)</button><button class="btn secondary" onclick="closeM();render('quotes')">Back to list</button>`);modalRoot.querySelector('.box').style.width='min(1200px,100%)'}
 /* quote drafts capture selected client fields as immutable quotation snapshot */
 let _oldQuotePreview=quotePreview;quotePreview=function(editId=null){if(!editId){let qname=qclient.value||qnewclient.value.trim(),c=db.clients.find(x=>x.name===qname);window._sqClientSnapshot=c?{country:c.country||'',contact:c.contact||'',email:c.email||'',phone:c.phone||''}:{country:s_country.value||'',contact:s_contact.value||'',email:s_email.value||'',phone:s_phone.value||''};} _oldQuotePreview(editId);if(window.sqDraft&&!editId)window.sqDraft.clientInfo=window._sqClientSnapshot||{country:s_country.value||'',contact:s_contact.value||'',email:s_email.value||'',phone:s_phone.value||''};}
 /* Add Export as selectable quotation price model */
@@ -172,7 +172,7 @@ function saveLogo(input){let f=input.files&&input.files[0];if(!f)return;if(!/^im
 </script>
 <script>
 function prodTable(arr,priceOnly=false){return arr.length?`<table class="table"><tr><th>${T('code')}</th><th>${T('name')}</th><th>${T('main')}</th><th>${T('sub')}</th><th>Measurement</th><th>${T('consumer')}</th><th>${T('wholesale')}</th><th>${T('plus')}</th><th>Export</th>${priceOnly?'':'<th>'+T('actions')+'</th>'}</tr>${arr.map(x=>`<tr><td>${esc(x.code)}</td><td>${esc(bilingual(x))}</td><td>${esc(lang==='ar'?(x.mainAr||x.main):x.main)}</td><td>${esc(lang==='ar'?(x.subAr||x.sub):x.sub)}</td><td>${esc((x.measurements||[]).join(', '))}</td><td>${num(x.consumer).toLocaleString('en-US')}</td><td>${num(x.wholesale).toLocaleString('en-US')}</td><td>${num(x.plus).toLocaleString('en-US')}</td><td>${num(x.export??num(x.consumer)*(1-num(x.exportPct||0)/100)).toLocaleString('en-US')}</td>${priceOnly?'':`<td><button class="btn secondary" onclick="editProduct('${esc(x.code)}')">${T('edit')}</button><button class="btn danger" onclick="delProduct('${esc(x.code)}')">${T('del')}</button></td>`}</tr>`).join('')}</table>`:`<div class="empty">${T('noData')}</div>`}
-function previewDraft(){let q=window.sqDraft,ar=q.lang==='ar',labels=ar?{q:'عرض سعر',item:'الصنف',contents:'المحتويات',specs:'المواصفات',measurement:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',client:'العميل',contact:'جهة الاتصال',country:'الدولة',email:'البريد',phone:'الهاتف'}:{q:'Quotation',item:'Item',contents:'Contents',specs:'Specifications',measurement:'Size',unit:'Unit price',qty:'Qty',line:'Line total',notes:'Notes',total:'Total',delivery:'Delivery / Lead time',valid:'Validity',payment:'Payment terms',location:'Delivery location',client:'Client',contact:'Contact',country:'Country',email:'Email',phone:'Phone'};let ci=q.clientInfo||{},details=[ci.country&&`${labels.country}: ${esc(ci.country)}`,ci.contact&&`${labels.contact}: ${esc(ci.contact)}`,ci.email&&`${labels.email}: ${esc(ci.email)}`,ci.phone&&`${labels.phone}: ${esc(ci.phone)}`].filter(Boolean).join(' · '),table=`<table class="table"><tr><th>${labels.item}</th><th>${labels.contents}</th><th>${labels.specs}</th><th>${labels.measurement}</th><th>${labels.unit}</th><th>${labels.qty}</th><th>${labels.line}</th><th>${labels.notes}</th></tr>${q.items.map(i=>`<tr><td>${esc(i.name)} (${esc(i.code)})</td><td>${esc(i.contents)}</td><td>${esc(i.specs)}</td><td>${esc(i.size||i.measure||i.measurement||(q.sizeFrozen?[]:(db.products.find(p=>p.code===i.code)?.measurements||[])).join(', ')||'')}</td><td>${money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency)}</td><td>${i.qty.toLocaleString('en-US')}</td><td>${money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency)}</td><td>${esc(i.notes)}</td></tr>`).join('')}</table>`;modal(`<div class="head"><h2>${labels.q} · ${q.no}</h2><button onclick="closeM()">×</button></div><div id="qp" ${ar?'dir="rtl"':''}><h2>${esc(q.company)}</h2><h3>${labels.client}: ${esc(q.client)}</h3><p>${details}</p>${table}<div class="total">${labels.total}: ${money(q.total,q.currency)}</div><div class="notice">${esc(amountWords(q.total,ar,q.currency))}</div><p>${labels.delivery}: ${esc(q.delivery)} · ${labels.valid}: ${q.valid}</p><p>${labels.payment}: ${esc(q.payment)}</p><p>${labels.location}: ${esc(q.location)}</p></div><button class="btn secondary" onclick="returnDraft()">Back / Edit</button><button class="btn" onclick="saveDraftFinal()">Save</button>`);modalRoot.querySelector('.box').style.width='min(1200px,100%)'}
+function previewDraft(){let q=window.sqDraft;modal(`<div class="head"><h2>${q.lang==='ar'?'معاينة عرض السعر':'Quotation preview'}</h2><button onclick="closeM()">×</button></div><div id="qp">${window.sqQuoteHTML(q)}</div><button class="btn secondary" onclick="returnDraft()">Back / Edit</button><button class="btn" onclick="saveDraftFinal()">Save</button>`);modalRoot.querySelector('.box').style.width='min(1200px,100%)'}
 function printQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return alert('Quotation not found');let ar=q.lang==='ar',ci=q.clientInfo||{},w=window.open('','_blank');if(!w)return alert('Allow popups to print/save PDF');let words=amountWords(q.total,ar,q.currency),labels=ar?{quotation:'عرض سعر',item:'الصنف',contents:'المحتويات',specs:'المواصفات',measurement:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',client:'العميل',contact:'جهة الاتصال',country:'الدولة',email:'البريد',phone:'الهاتف'}:{quotation:'Quotation',item:'Item',contents:'Contents',specs:'Specs',measurement:'Size',unit:'Unit Price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead Time',valid:'Validity',payment:'Payment',location:'Delivery Location',client:'Client',contact:'Contact',country:'Country',email:'Email',phone:'Phone'};w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(q.no)}</title><style>body{font-family:Arial;padding:28px;font-size:14px;${ar?'direction:rtl;text-align:right;':''}}table{border-collapse:collapse;width:100%;margin-top:18px}td,th{border:1px solid #777;padding:8px;text-align:${ar?'right':'left'}}h2{margin-bottom:8px}.total{font-size:20px;font-weight:bold;margin-top:16px}.words{margin:10px 0;font-weight:bold}</style></head><body><h2>${esc(q.company)}</h2><p>${esc(q.email||'')} · ${esc(q.phone||'')}</p><h2>${labels.quotation} ${esc(q.no)}</h2><p>${labels.client}: ${esc(q.client)} · ${esc(q.date)}</p><p>${ci.country?labels.country+': '+esc(ci.country)+' · ':''}${ci.contact?labels.contact+': '+esc(ci.contact)+' · ':''}${ci.email?labels.email+': '+esc(ci.email)+' · ':''}${ci.phone?labels.phone+': '+esc(ci.phone):''}</p><p>${esc(q.model)} · ${esc(q.currency)}</p><table><tr><th>${labels.item}</th><th>${labels.contents}</th><th>${labels.specs}</th><th>${labels.measurement}</th><th>${labels.unit}</th><th>${labels.qty}</th><th>${labels.line}</th><th>${labels.notes}</th></tr>${q.items.map(i=>`<tr><td>${esc(i.name)} (${esc(i.code)})</td><td>${esc(i.contents||'')}</td><td>${esc(i.specs||'')}</td><td>${esc(i.size||i.measure||i.measurement||(q.sizeFrozen?[]:(db.products.find(p=>p.code===i.code)?.measurements||[])).join(', ')||'')}</td><td>${money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency)}</td><td>${Number(i.qty).toLocaleString('en-US')}</td><td>${money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency)}</td><td>${esc(i.notes||'')}</td></tr>`).join('')}</table><div class="total">${labels.total}: ${money(q.total,q.currency)}</div><div class="words">${esc(words)}</div><p>${labels.delivery}: ${esc(q.delivery||'')} · ${labels.valid}: ${esc(q.valid||'')}</p><p>${labels.payment}: ${esc(q.payment||'')}</p><p>${labels.location}: ${esc(q.location||'')}</p><script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);w.document.close()}
 // Fixes for account identity, pending-only dashboard actions, and print authorization.
 (function(){
@@ -316,7 +316,7 @@ window.shareQ=async function(id){
     `${isAr()?'عرض سعر':'Quotation'} ${q.no} · ${q.date}`,
     `${isAr()?'العميل':'Client'}: ${q.client}`,
     '',
-    ...(q.items||[]).map(i=>`• ${i.name} (${i.code}) × ${Number(i.qty).toLocaleString('en-US')} = ${money2(lineOf(i))}`),
+    ...(q.items||[]).map(i=>`• ${i.name}${(i.size||i.measure)?' - '+(i.size||i.measure):''} × ${Number(i.qty).toLocaleString('en-US')} = ${money2(lineOf(i))}`),
     '',
     `${isAr()?'الإجمالي':'Total'}: ${money2(q.total)}`,
     `${isAr()?'الصلاحية (يوم)':'Validity (days)'}: ${q.valid||''}`,
@@ -450,26 +450,7 @@ window.printQ=function(id){
   if(!w)return alert(isAr()?'اسمح بالنوافذ المنبثقة للطباعة':'Allow popups to print/save PDF');
   const clientLine=[ci.country&&`${L.country}: ${esc(ci.country)}`,ci.contact&&`${L.contact}: ${esc(ci.contact)}`,ci.email&&`${L.email}: ${esc(ci.email)}`,ci.phone&&`${L.phone}: ${esc(ci.phone)}`].filter(Boolean).join(' · ');
   const rows=(q.items||[]).map(i=>`<tr><td>${esc(i.name)} (${esc(i.code)})</td><td>${esc(i.contents||'')}</td><td>${esc(i.specs||'')}</td><td>${esc(size(i))}</td><td>${unit(i)}</td><td>${Number(i.qty).toLocaleString('en-US')}</td><td>${line(i)}</td><td>${esc(i.notes||'')}</td></tr>`).join('');
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(q.no)}</title><style>
-body{font-family:Arial,sans-serif;padding:28px;font-size:14px;color:#203047;${ar?'direction:rtl;text-align:right;':''}}
-.hd{display:flex;justify-content:space-between;align-items:center;gap:20px;border-bottom:2px solid #138b82;padding-bottom:14px;margin-bottom:16px}
-.hd img{max-height:84px;max-width:240px;object-fit:contain}.co h2{margin:0 0 4px}.co div{color:#5c6b7a}
-table{border-collapse:collapse;width:100%;margin-top:16px}td,th{border:1px solid #777;padding:7px;text-align:${ar?'right':'left'};vertical-align:top}th{background:#f1f5f9}
-.total{font-size:20px;font-weight:bold;margin-top:16px}.words{margin:8px 0;font-weight:bold}.sign{display:flex;gap:40px;margin-top:26px;color:#5c6b7a}
-</style></head><body>
-<div class="hd"><div>${db.logo?`<img src="${esc(db.logo)}" alt="">`:''}</div><div class="co"><h2>${esc(q.company||db.company||'')}</h2><div>${esc(q.email||db.email||'')} ${q.phone||db.phone?'· '+esc(q.phone||db.phone):''}</div></div></div>
-<h2>${L.quotation} ${esc(q.no)}</h2>
-<p><b>${L.client}:</b> ${esc(q.client)} · ${esc(q.date)}</p>
-${clientLine?`<p>${clientLine}</p>`:''}
-<p>${esc(q.model)} · ${esc(q.currency)}</p>
-<table><tr><th>${L.item}</th><th>${L.contents}</th><th>${L.specs}</th><th>${L.size}</th><th>${L.unit}</th><th>${L.qty}</th><th>${L.line}</th><th>${L.notes}</th></tr>${rows}</table>
-<div class="total">${L.total}: ${money(q.total,q.currency)}</div>
-<div class="words">${esc(amountWords(q.total,ar,q.currency))}</div>
-<p>${L.delivery}: ${esc(q.delivery||'')} · ${L.valid}: ${esc(q.valid||'')}</p>
-<p>${L.payment}: ${esc(q.payment||'')}</p>
-<p>${L.location}: ${esc(q.location||'')}</p>
-<div class="sign"><div>${L.by}: <b>${esc(q.createdByName||q.createdByEmail||'—')}</b></div>${q.reviewedByName?`<div>${L.appr}: <b>${esc(q.reviewedByName)}</b></div>`:''}</div>
-</body></html>`);
+  w.document.write(window.sqPrintHTML(q));
   w.document.close();
   const go=()=>{try{w.focus();w.print()}catch(e){}};
   const im=w.document.querySelector('img');
@@ -1131,5 +1112,124 @@ window.productForm=productForm=function(x){
       c.parentNode.appendChild(n)}
   }
   return r};
+})();
+</script>
+<script>
+/* v3.16 quotation document: one clean layout for preview, saved view, print/PDF and share. Internal product codes are never shown. */
+(function(){
+const css=`
+.sqd{font-family:Arial,Tahoma,sans-serif;color:#203047;font-size:14px;line-height:1.55}
+.sqd *{box-sizing:border-box}
+.sqd .hd{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:14px;border-bottom:3px solid #138b82;margin-bottom:16px}
+.sqd .hd img{max-height:80px;max-width:220px;object-fit:contain;display:block}
+.sqd .co{text-align:end}.sqd .co h2{margin:0 0 3px;font-size:20px}.sqd .co div{color:#5c6b7a;font-size:13px}
+.sqd .ttl{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sqd .ttl h1{margin:0;font-size:27px;color:#138b82;letter-spacing:.3px}
+.sqd .meta{display:flex;gap:8px;flex-wrap:wrap}
+.sqd .meta span{background:#eef6f6;border-radius:8px;padding:6px 11px;font-size:13px;color:#456}
+.sqd .meta b{color:#203047}
+.sqd .cl{background:#f7fafc;border:1px solid #e1e8ef;border-inline-start:4px solid #138b82;border-radius:10px;padding:10px 14px;margin-bottom:16px}
+.sqd .cl small{display:block;color:#738197;font-size:12px}.sqd .cl h3{margin:0 0 2px;font-size:18px}.sqd .cl div{color:#52606d;font-size:13px}
+.sqd table.items{width:100%;border-collapse:collapse;margin:0}
+.sqd table.items th{background:#14243a;color:#fff;padding:9px 9px;font-size:13px;font-weight:bold;text-align:start;border:0}
+.sqd table.items td{padding:10px 9px;border-bottom:1px solid #e1e8ef;vertical-align:top;text-align:start}
+.sqd table.items tr:nth-child(even) td{background:#f9fbfc}
+.sqd table.items td.n{white-space:nowrap}
+.sqd table.items td.nm{font-weight:bold;min-width:120px}
+.sqd table.items td.t{font-weight:bold;white-space:nowrap}
+.sqd .sum{display:flex;justify-content:flex-end;margin-top:16px}
+.sqd .tot{background:#138b82;color:#fff;border-radius:10px;padding:10px 20px;font-size:21px;font-weight:bold;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.sqd .tot small{font-size:13px;font-weight:normal;opacity:.9}
+.sqd .words{margin:10px 0 0;color:#3b4a5a;font-weight:bold;text-align:end}
+.sqd .terms{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.sqd .terms div{border:1px solid #e1e8ef;border-radius:8px;padding:8px 11px;background:#fff}
+.sqd .terms small{display:block;color:#738197;font-size:12px}
+.sqd .sign{display:flex;gap:40px;margin-top:22px;padding-top:10px;border-top:1px dashed #cfd8e3;color:#5c6b7a;font-size:13px}
+#qp>p{font-size:13px;color:#5c6b7a;margin:12px 2px 0}
+@media(max-width:700px){
+ .sqd .hd{flex-direction:column;align-items:flex-start}.sqd .co{text-align:start}
+ .sqd .ttl h1{font-size:23px}.sqd .terms{grid-template-columns:1fr}
+ .sqd table.items tr:nth-child(even) td{background:transparent}
+ .sqd table.items td.nm{font-size:17px;min-width:0}
+ .sqd .tot{width:100%;justify-content:space-between}.sqd .words{text-align:start}
+}`;
+const st=document.createElement('style');st.id='sq-doc-css';st.textContent=css;document.head.appendChild(st);
+window.sqDocCSS=css;
+
+window.sqQuoteHTML=function(q,o){
+  o=o||{};
+  const ar=q.lang==='ar',e=esc,ci=q.clientInfo||{};
+  const L=ar?{quotation:'عرض سعر',no:'رقم العرض',date:'التاريخ',until:'صالح حتى',client:'العميل',item:'الصنف',contents:'المحتويات',specs:'المواصفات',size:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',by:'أعدّه',appr:'اعتمده',country:'الدولة',contact:'جهة الاتصال',email:'البريد',phone:'الهاتف',days:'يوم'}
+           :{quotation:'Quotation',no:'Quote No.',date:'Date',until:'Valid until',client:'Client',item:'Item',contents:'Contents',specs:'Specifications',size:'Size',unit:'Unit price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead time',valid:'Validity',payment:'Payment terms',location:'Delivery location',by:'Prepared by',appr:'Approved by',country:'Country',contact:'Contact',email:'Email',phone:'Phone',days:'days'};
+  const items=q.items||[];
+  const size=i=>i.size||i.measure||i.measurement||(q.sizeFrozen?[]:((db.products||[]).find(p=>p.code===i.code)?.measurements||[])).join(', ')||'';
+  const unit=i=>money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency),line=i=>money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency);
+  const any=f=>items.some(i=>String(f(i)||'').trim());
+  const cols=[
+    {h:L.item,c:'nm',f:i=>e(i.name)},
+    {h:L.contents,show:any(i=>i.contents),f:i=>e(i.contents||'')},
+    {h:L.specs,show:any(i=>i.specs),f:i=>e(i.specs||'')},
+    {h:L.size,show:any(size),c:'n',f:i=>e(size(i))},
+    {h:L.unit,c:'n',f:unit},
+    {h:L.qty,c:'n',f:i=>Number(i.qty).toLocaleString('en-US')},
+    {h:L.line,c:'t',f:line},
+    {h:L.notes,show:any(i=>i.notes),f:i=>e(i.notes||'')}
+  ].filter(c=>c.show!==false);
+  let until='';try{until=window.sqExpiryDate?window.sqExpiryDate(q):''}catch(x){}
+  const valid=String(q.valid||'').trim(),validTxt=/^\d+$/.test(valid)?valid+' '+L.days:valid;
+  const cl=[ci.country&&`${L.country}: ${e(ci.country)}`,ci.contact&&`${L.contact}: ${e(ci.contact)}`,ci.email&&`${L.email}: ${e(ci.email)}`,ci.phone&&`${L.phone}: ${e(ci.phone)}`].filter(Boolean).join(' · ');
+  const co=q.company||db.company||'',em=q.email||db.email||'',ph=q.phone||db.phone||'';
+  const terms=[[L.delivery,q.delivery],[L.valid,validTxt+(until?` (${L.until} ${until})`:'')],[L.payment,q.payment],[L.location,q.location]].filter(t=>String(t[1]||'').trim());
+  return `<div class="sqd" ${ar?'dir="rtl"':''}>
+<div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div></div></div>
+<div class="ttl"><h1>${L.quotation}</h1><div class="meta"><span>${L.no}: <b>${e(q.no||'')}</b></span><span>${L.date}: <b>${e(q.date||'')}</b></span>${until?`<span>${L.until}: <b>${e(until)}</b></span>`:''}</div></div>
+<div class="cl"><small>${L.client}</small><h3>${e(q.client)}</h3>${cl?`<div>${cl}</div>`:''}</div>
+<table class="table items"><thead><tr>${cols.map(c=>`<th>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map(i=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+<div class="sum"><div class="tot"><small>${L.total}</small><span>${money(q.total,q.currency)}</span></div></div>
+<div class="words">${e(amountWords(q.total,ar,q.currency))}</div>
+${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
+${o.print?`<div class="sign"><div>${L.by}: <b>${e(q.createdByName||q.createdByEmail||'—')}</b></div>${q.reviewedByName?`<div>${L.appr}: <b>${e(q.reviewedByName)}</b></div>`:''}</div>`:''}
+</div>`;
+};
+window.sqPrintHTML=function(q){
+  const ar=q.lang==='ar';
+  return `<!doctype html><html${ar?' dir="rtl"':''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(q.no)}</title><style>
+${css}
+html,body{margin:0;background:#fff}body{padding:22px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@page{size:A4;margin:12mm}
+.sqd table.items thead{display:table-header-group}.sqd table.items tr{page-break-inside:avoid}
+.sqd .sum,.sqd .terms,.sqd .sign,.sqd .words{page-break-inside:avoid}
+@media print{body{padding:0}}
+@media(max-width:700px){.sqd table.items{font-size:12px}.sqd table.items th,.sqd table.items td{padding:6px 5px}}
+</style></head><body>${window.sqQuoteHTML(q,{print:true})}</body></html>`;
+};
+})();
+</script>
+
+<script>
+/* v3.16b: add all sizes of a product to the quote in one click */
+(function(){
+const ar=()=>document.documentElement.lang==='ar';
+const o=window.quoteStageTwo;
+window.quoteStageTwo=function(){
+  const r=o.apply(this,arguments);
+  const b=document.querySelector('#modalRoot button[onclick="addPicked()"]');
+  if(b&&!document.getElementById('sqAllSizes')&&document.getElementById('qmeasure')&&document.getElementById('qmeasure').options.length>1){
+    b.insertAdjacentHTML('afterend',`<button id="sqAllSizes" class="btn secondary" type="button" onclick="sqAddAllSizes()">＋ ${ar()?'كل المقاسات':'All sizes'}</button>`);
+  }
+  return r;
+};
+window.sqAddAllSizes=function(){
+  const sel=document.getElementById('qmeasure'),fl=window.sqFlow;if(!sel||!fl)return;
+  const qty=Math.max(1,num(document.getElementById('qpickqty')?.value)||1);let n=0;
+  [...sel.options].forEach(op=>{
+    const p=db.products.find(x=>String(x.code)===String(op.value));if(!p)return;
+    const measure=op.textContent.replace(/^\s*—\s*$/,'');
+    if(fl.items.some(i=>i.code===p.code&&(i.measure||'')===measure))return;
+    fl.items.push({code:p.code,measure,name:fl.meta.lang==='ar'?(p.nameAr||p.name):p.name,qty,notes:(fl.meta.lang==='ar'?(p.notesAr||p.notes||''):(p.notes||'')),unitEGP:getprice(p,fl.meta.model)});n++;
+  });
+  quoteStageTwo(fl.editId||'');
+  if(n){const t=document.createElement('div');t.className='sq-toast';t.textContent=(ar()?'أُضيفت المقاسات: ':'Sizes added: ')+n;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)}
+};
 })();
 </script>
