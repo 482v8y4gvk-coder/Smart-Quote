@@ -1,6 +1,6 @@
 /* Smart Quote service worker: keeps the app shell installable and available offline.
    Business data is never cached here; it lives in Firestore. Bump CACHE to force an update. */
-const CACHE = 'smart-quote-shell-v1';
+const CACHE = 'smart-quote-shell-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
