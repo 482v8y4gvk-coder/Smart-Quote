@@ -1130,9 +1130,11 @@ const css=`
 .sqd .meta b{color:#203047}
 .sqd .cl{background:#f7fafc;border:1px solid #e1e8ef;border-inline-start:4px solid #138b82;border-radius:10px;padding:10px 14px;margin-bottom:16px}
 .sqd .cl small{display:block;color:#738197;font-size:12px}.sqd .cl h3{margin:0 0 2px;font-size:18px}.sqd .cl div{color:#52606d;font-size:13px}
-.sqd table.items{width:100%;border-collapse:collapse;margin:0}
-.sqd table.items th{background:#14243a;color:#fff;padding:9px 9px;font-size:13px;font-weight:bold;text-align:start;border:0}
-.sqd table.items td{padding:10px 9px;border-bottom:1px solid #e1e8ef;vertical-align:top;text-align:start}
+.sqd table.items{width:100%;border-collapse:collapse;margin:0;border:1px solid #b9c5d3}
+.sqd table.items th{background:#14243a;color:#fff;padding:9px 9px;font-size:13px;font-weight:bold;text-align:start;border:1px solid #3b4d66}
+.sqd table.items td{padding:10px 9px;border:1px solid #b9c5d3;vertical-align:top;text-align:start}
+.sqd table.items td.idx,.sqd table.items th.idx{text-align:center;width:34px;padding-inline:4px;color:#52606d}
+.sqd .ixm{display:none}
 .sqd table.items tr:nth-child(even) td{background:#f9fbfc}
 .sqd table.items td.n{white-space:nowrap}
 .sqd table.items td.nm{font-weight:bold;min-width:120px}
@@ -1150,6 +1152,8 @@ const css=`
  .sqd:not(.pdf) .hd{flex-direction:column;align-items:flex-start}.sqd:not(.pdf) .co{text-align:start}
  .sqd:not(.pdf) .ttl h1{font-size:23px}.sqd:not(.pdf) .terms{grid-template-columns:1fr}
  .sqd:not(.pdf) table.items tr:nth-child(even) td{background:transparent}
+ .sqd:not(.pdf) table.items{border:0}.sqd:not(.pdf) table.items td{border:0;border-bottom:0}.sqd:not(.pdf) table.items td.idx{display:none}
+ .sqd:not(.pdf) .ixm{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;border-radius:13px;background:#138b82;color:#fff;font-size:13px;margin-inline-end:8px}
  .sqd:not(.pdf) table.items td.nm{font-size:17px;min-width:0}
  .sqd:not(.pdf) .tot{width:100%;justify-content:space-between}.sqd:not(.pdf) .words{text-align:start}
 }`;
@@ -1166,7 +1170,8 @@ window.sqQuoteHTML=function(q,o){
   const unit=i=>money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency),line=i=>money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency);
   const any=f=>items.some(i=>String(f(i)||'').trim());
   const cols=[
-    {h:L.item,c:'nm',f:i=>e(i.name)},
+    {h:'#',c:'idx',f:(i,k)=>k+1},
+    {h:L.item,c:'nm',f:(i,k)=>`<span class="ixm">${k+1}</span>${e(i.name)}`},
     {h:L.contents,show:any(i=>i.contents),f:i=>e(i.contents||'')},
     {h:L.specs,show:any(i=>i.specs),f:i=>e(i.specs||'')},
     {h:L.size,show:any(size),c:'n',f:i=>e(size(i))},
@@ -1184,7 +1189,7 @@ window.sqQuoteHTML=function(q,o){
 <div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div></div></div>
 <div class="ttl"><h1>${L.quotation}</h1><div class="meta"><span>${L.no}: <b>${e(q.no||'')}</b></span><span>${L.date}: <b>${e(q.date||'')}</b></span>${until?`<span>${L.until}: <b>${e(until)}</b></span>`:''}</div></div>
 <div class="cl"><small>${L.client}</small><h3>${e(q.client)}</h3>${cl?`<div>${cl}</div>`:''}</div>
-<table class="${o.pdf?'':'table '}items"><thead><tr>${cols.map(c=>`<th>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map(i=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+<table class="${o.pdf?'':'table '}items"><thead><tr>${cols.map(c=>`<th${c.c==='idx'?' class="idx"':''}>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map((i,k)=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i,k)}</td>`).join('')}</tr>`).join('')}</tbody></table>
 <div class="sum"><div class="tot"><small>${L.total}</small><span>${money(q.total,q.currency)}</span></div></div>
 <div class="words">${e(amountWords(q.total,ar,q.currency))}</div>
 ${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
@@ -1289,13 +1294,16 @@ window.sqPdfFromJpegs=function(pages){/* pages:[{b:Uint8Array,w,h,pw,ph}] -> Blo
   put('trailer\n<< /Size '+(total+1)+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF');
   return new Blob(chunks,{type:'application/pdf'});
 };
-window.sqCanvasToPdf=function(canvas){
-  const W=595.28,Hh=841.89,pagePx=Math.floor(canvas.width*Hh/W),pages=[];
-  for(let y=0;y<canvas.height;y+=pagePx){
-    const h=Math.min(pagePx,canvas.height-y),c=document.createElement('canvas');c.width=canvas.width;c.height=h;
+window.sqCanvasToPdf=function(canvas,breaks,contentH){
+  const W=595.28,Hh=841.89,pagePx=Math.floor(canvas.width*Hh/W),pages=[],H=Math.min(canvas.height,Math.max(1,Math.round(contentH||canvas.height)));
+  breaks=(breaks||[]).slice().sort((a,b)=>a-b);
+  for(let y=0;y<H;){
+    let end=H;
+    if(H-y>pagePx){const lim=y+pagePx;end=lim;for(const b of breaks)if(b>y+pagePx*0.4&&b<=lim)end=b}
+    const h=Math.max(1,Math.round(end-y)),c=document.createElement('canvas');c.width=canvas.width;c.height=h;
     const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,h);x.drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
     const u=c.toDataURL('image/jpeg',0.92),bin=atob(u.split(',')[1]),b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);
-    pages.push({b,w:c.width,h});
+    pages.push({b,w:c.width,h});y=end;
   }
   return window.sqPdfFromJpegs(pages);
 };
@@ -1308,7 +1316,9 @@ window.sqQuotePdf=async function(q){
   try{
     await Promise.all([...host.querySelectorAll('img')].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r})));
     const canvas=await window.html2canvas(host,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:794});
-    return window.sqCanvasToPdf(canvas);
+    const sc=canvas.width/host.offsetWidth,hr=host.getBoundingClientRect(),doc=host.querySelector('.sqd').getBoundingClientRect();
+    const breaks=[...host.querySelectorAll('tbody tr')].map(r=>(r.getBoundingClientRect().bottom-hr.top+3)*sc);
+    return window.sqCanvasToPdf(canvas,breaks,(doc.bottom-hr.top+20)*sc);
   }finally{host.remove()}
 };
 function toast(m){const t=document.createElement('div');t.className='sq-toast';t.textContent=m;document.body.appendChild(t);return t}
