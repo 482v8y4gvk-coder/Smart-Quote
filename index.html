@@ -1140,7 +1140,9 @@ const css=`
 .sqd table.items td.n{white-space:nowrap}
 .sqd table.items td.nm{font-weight:bold;min-width:120px}
 .sqd table.items td.t{font-weight:bold;white-space:nowrap}
-.sqd .sum{display:flex;justify-content:flex-end;margin-top:16px}
+.sqd .sum{display:flex;justify-content:flex-end;align-items:stretch;gap:10px;flex-wrap:wrap;margin-top:16px}
+.sqd .pcs{border:1px solid #cfd8e3;border-radius:10px;padding:8px 16px;background:#f4f7fb;display:flex;gap:12px;align-items:baseline;font-size:17px}.sqd .pcs small{font-size:13px;color:#5c6b7a}.sqd .pcs b{font-size:20px}
+.sqd .wt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.sqd .wt div{border:1px solid #cfd8e3;border-radius:8px;padding:8px 11px;background:#fff;font-weight:bold}.sqd .wt small{display:block;color:#738197;font-size:12px;font-weight:normal}
 .sqd .tot{background:#138b82;color:#fff;border-radius:10px;padding:10px 20px;font-size:21px;font-weight:bold;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
 .sqd .tot small{font-size:13px;font-weight:normal;opacity:.9}
 .sqd .words{margin:10px 0 0;color:#3b4a5a;font-weight:bold;text-align:end}
@@ -1163,9 +1165,10 @@ window.sqDocCSS=css;
 
 window.sqQuoteHTML=function(q,o){
   o=o||{};
+  if(q&&q.__kind&&window.sqOrderHTML)return window.sqOrderHTML(q,o);
   const ar=q.lang==='ar',e=esc,ci=q.clientInfo||{};
-  const L=ar?{quotation:'عرض سعر',no:'رقم العرض',date:'التاريخ',until:'صالح حتى',client:'العميل',item:'الصنف',contents:'المحتويات',specs:'المواصفات',size:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',by:'أعدّه',appr:'اعتمده',country:'الدولة',contact:'جهة الاتصال',email:'البريد',phone:'الهاتف',days:'يوم'}
-           :{quotation:'Quotation',no:'Quote No.',date:'Date',until:'Valid until',client:'Client',item:'Item',contents:'Contents',specs:'Specifications',size:'Size',unit:'Unit price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead time',valid:'Validity',payment:'Payment terms',location:'Delivery location',by:'Prepared by',appr:'Approved by',country:'Country',contact:'Contact',email:'Email',phone:'Phone',days:'days'};
+  const L=ar?{quotation:'عرض سعر',no:'رقم العرض',date:'التاريخ',until:'صالح حتى',client:'العميل',item:'الصنف',contents:'المحتويات',specs:'المواصفات',size:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',delivery:'مدة الاستلام',valid:'صلاحية العرض',payment:'شروط الدفع',location:'مكان التسليم',pieces:'إجمالي عدد القطع',by:'أعدّه',appr:'اعتمده',country:'الدولة',contact:'جهة الاتصال',email:'البريد',phone:'الهاتف',days:'يوم'}
+           :{quotation:'Quotation',no:'Quote No.',date:'Date',until:'Valid until',client:'Client',item:'Item',contents:'Contents',specs:'Specifications',size:'Size',unit:'Unit price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',delivery:'Delivery / Lead time',valid:'Validity',payment:'Payment terms',location:'Delivery location',pieces:'Total pieces',by:'Prepared by',appr:'Approved by',country:'Country',contact:'Contact',email:'Email',phone:'Phone',days:'days'};
   const items=q.items||[];
   const size=i=>i.size||i.measure||i.measurement||(q.sizeFrozen?[]:((db.products||[]).find(p=>p.code===i.code)?.measurements||[])).join(', ')||'';
   const unit=i=>money(q.currency==='USD'?i.unitEGP/q.rate:i.unitEGP,q.currency),line=i=>money(q.currency==='USD'?i.lineEGP/q.rate:i.lineEGP,q.currency);
@@ -1191,7 +1194,7 @@ window.sqQuoteHTML=function(q,o){
 <div class="ttl"><h1>${L.quotation}</h1><div class="meta"><span>${L.no}: <b>${e(q.no||'')}</b></span><span>${L.date}: <b>${e(q.date||'')}</b></span>${until?`<span>${L.until}: <b>${e(until)}</b></span>`:''}</div></div>
 <div class="cl"><small>${L.client}</small><h3>${e(q.client)}</h3>${cl?`<div>${cl}</div>`:''}</div>
 <table class="${o.pdf?'':'table '}items"><thead><tr>${cols.map(c=>`<th${c.c==='idx'?' class="idx"':''}>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map((i,k)=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i,k)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-<div class="sum"><div class="tot"><small>${L.total}</small><span>${money(q.total,q.currency)}</span></div></div>
+<div class="sum"><div class="pcs"><small>${L.pieces}</small><b>${items.reduce((s,i)=>s+(+i.qty||0),0).toLocaleString('en-US',{maximumFractionDigits:3})}</b></div><div class="tot"><small>${L.total}</small><span>${money(q.total,q.currency)}</span></div></div>
 <div class="words">${e(amountWords(q.total,ar,q.currency))}</div>
 ${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
 ${o.print?`<div class="sign"><div>${L.by}: <b>${e(q.createdByName||q.createdByEmail||'—')}</b></div>${q.reviewedByName?`<div>${L.appr}: <b>${e(q.reviewedByName)}</b></div>`:''}</div>`:''}
@@ -1335,19 +1338,20 @@ let lastUrl=null;
 function fileModal(q,blob){
   if(lastUrl)URL.revokeObjectURL(lastUrl);lastUrl=URL.createObjectURL(blob);
   const name=(q.no||'quotation')+'.pdf',ar=isAr();
-  modal(`<div class="head"><h2>${ar?'ملف عرض السعر جاهز':'Quotation PDF is ready'}</h2><button onclick="closeM()">×</button></div>
+  modal(`<div class="head"><h2>${ar?'ملف PDF جاهز':'PDF is ready'}</h2><button onclick="closeM()">×</button></div>
    <p>${esc(q.no)} · ${esc(q.client)}</p>
    <a class="btn" style="display:block;text-align:center;text-decoration:none;margin:8px 0" href="${lastUrl}" target="_blank" rel="noopener" download="${esc(name)}">${ar?'فتح / حفظ PDF':'Open / Save PDF'}</a>
    <button class="btn secondary" style="width:100%;margin:8px 0" onclick="sqShareFile()">${ar?'مشاركة الملف':'Share file'}</button>
    <button class="btn secondary" style="width:100%;margin:8px 0" onclick="closeM();sqInPage('${esc(q.id)}')">${ar?'طباعة مباشرة':'Print'}</button>`);
   window.__sqBlob=blob;window.__sqName=name;
 }
-window.sqInPage=id=>{const q=find(id);if(q)inPagePrint(q)};
+window.sqInPage=id=>{const q=find(id)||(window.__sqLastDoc&&String(window.__sqLastDoc.id)===String(id)?window.__sqLastDoc:null);if(q)inPagePrint(q)};
 window.sqShareFile=async function(){
   const f=new File([window.__sqBlob],window.__sqName,{type:'application/pdf'});
   try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else alert(isAr()?'المشاركة غير مدعومة على هذا الجهاز، استخدم «فتح / حفظ PDF».':'Sharing is not supported here. Use Open / Save PDF.')}catch(e){if(e&&e.name!=='AbortError')alert(String(e.message||e))}
 };
 async function run(q,share){
+  window.__sqLastDoc=q;
   const t=toast(isAr()?'جارٍ تجهيز ملف PDF…':'Preparing PDF…');
   let blob;
   try{blob=await window.sqQuotePdf(q)}catch(e){t.remove();console.warn(e);if(share){return 'text'}inPagePrint(q);return 'print'}
@@ -1359,10 +1363,283 @@ async function run(q,share){
   }
   fileModal(q,blob);return 'modal';
 }
+window.sqDocPrint=function(d){window.__sqLastDoc=d;return mobile()?run(d,false):inPagePrint(d)};
+window.sqDocShare=async function(d){window.__sqLastDoc=d;const r=await run(d,true);if(r==='text')inPagePrint(d);return r};
 const oPrint=window.printQ,oShare=window.shareQ;
 function ok(q){return q&&q.status==='approved'&&!(window.sqIsExpired&&window.sqIsExpired(q))}
 window.printQ=function(id){const q=find(id);if(!mobile()||!ok(q))return oPrint.apply(this,arguments);return run(q,false)};
 window.shareQ=async function(id){const q=find(id);if(!mobile()||!ok(q))return oShare.apply(this,arguments);const r=await run(q,true);if(r==='text')return oShare.call(this,id)};
 })();
 </script>
+<script>
+/* v3.21 internal USD-rate note, total pieces, proforma invoice -> final invoice + packing list */
+(function(){
+const ar=()=>lang==='ar';
+const prof=()=>window.smartQuoteUserProfile||null;
+const isMgr=()=>prof()&&prof().role==='manager'&&prof().active===true;
+const e=s=>esc(s);
+const num=v=>{v=String(v==null?'':v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.');const n=parseFloat(v);return isFinite(n)?n:0};
+const fmt=(n,d=3)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:d});
+const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
+const sz=i=>i.size||i.measure||i.measurement||'';
+let orders=[],unsub=null;
+window.sqOrders=()=>orders;
+const findQuote=id=>(db.quotes||[]).find(x=>String(x.id)===String(id));
+const findOrder=id=>orders.find(x=>String(x.id)===String(id));
+const orderOfQuote=id=>orders.find(x=>String(x.quoteId)===String(id));
 
+/* ---------- internal-only USD rate note (never part of the client document) ---------- */
+function intNote(q){
+  if(!q||q.currency!=='USD')return '';
+  const r=+q.rate||+db.rate;if(!r)return '';
+  return `<div class="notice sq-int" style="margin:8px 0;border:1px dashed #7a8aa0">🔒 ${ar()?'سعر الدولار وقت العرض':'USD rate at quotation time'}: <b>1$ = ${fmt(r,4)} ${ar()?'ج.م':'EGP'}</b> <small>(${ar()?'للاستخدام الداخلي فقط — لا يظهر للعميل':'internal only — not shown to the client'})</small></div>`;
+}
+function afterHead(html){
+  const box=document.querySelector('#modalRoot .box');if(!box||!html)return;
+  const head=box.querySelector('.head');
+  if(head)head.insertAdjacentHTML('afterend',html);else box.insertAdjacentHTML('afterbegin',html);
+}
+
+/* ---------- document builders ---------- */
+function docOf(o,kind){
+  const fin=kind!=='pi';
+  const items=(o.items||[]).map(i=>{const qty=fin?(i.fqty!=null?+i.fqty:+i.qty):+i.qty;return {...i,qty,lineEGP:(+i.unitEGP||0)*qty}}).filter(i=>i.qty>0);
+  const egp=items.reduce((s,i)=>s+i.lineEGP,0);
+  const total=o.currency==='USD'?egp/(+o.rate||1):egp;
+  const m=kind==='pi'?o.pi:kind==='inv'?o.inv:o.pk;
+  return {...o,__kind:kind,id:o.id+'-'+kind,items,total,no:(m&&m.no)||'',date:(m&&m.date)||'',pieces:items.reduce((s,i)=>s+(+i.qty||0),0),status:'approved'};
+}
+window.sqOrderDoc=docOf;
+window.sqOrderHTML=function(d,o){
+  o=o||{};
+  const A=d.lang==='ar',ci=d.clientInfo||{},k=d.__kind;
+  const L=A?{pi:'فاتورة مبدئية',inv:'فاتورة نهائية',pl:'بيان تعبئة',no:'الرقم',date:'التاريخ',quote:'عرض السعر',pref:'الفاتورة المبدئية',iref:'الفاتورة النهائية',client:'العميل',item:'الصنف',contents:'المحتويات',specs:'المواصفات',size:'المقاس',unit:'سعر الوحدة',qty:'العدد',line:'الإجمالي',notes:'ملاحظات',total:'الإجمالي',pieces:'إجمالي عدد القطع',cartons:'عدد الطرود',net:'الوزن الصافي',gross:'الوزن القائم',kg:'كجم',delivery:'مدة الاستلام',payment:'شروط الدفع',location:'مكان التسليم',by:'أعدّه',country:'الدولة',contact:'جهة الاتصال',email:'البريد',phone:'الهاتف'}
+         :{pi:'Proforma Invoice',inv:'Final Invoice',pl:'Packing List',no:'No.',date:'Date',quote:'Quotation',pref:'Proforma',iref:'Invoice',client:'Client',item:'Item',contents:'Contents',specs:'Specifications',size:'Size',unit:'Unit price',qty:'Qty',line:'Total',notes:'Notes',total:'Total',pieces:'Total pieces',cartons:'Cartons',net:'Net weight',gross:'Gross weight',kg:'kg',delivery:'Delivery / Lead time',payment:'Payment terms',location:'Delivery location',by:'Prepared by',country:'Country',contact:'Contact',email:'Email',phone:'Phone'};
+  const items=d.items||[],pk=d.pk||{},priced=k!=='pl';
+  const unit=i=>money(d.currency==='USD'?i.unitEGP/d.rate:i.unitEGP,d.currency),line=i=>money(d.currency==='USD'?i.lineEGP/d.rate:i.lineEGP,d.currency);
+  const any=f=>items.some(i=>String(f(i)||'').trim());
+  const cols=[
+    {h:'#',c:'idx',f:(i,n)=>n+1},
+    {h:L.item,c:'nm',f:(i,n)=>`<span class="ixm">${n+1}</span>${e(i.name)}`},
+    {h:L.contents,show:any(i=>i.contents),f:i=>e(i.contents||'')},
+    {h:L.specs,show:any(i=>i.specs),f:i=>e(i.specs||'')},
+    {h:L.size,show:any(sz),c:'n',f:i=>e(sz(i))},
+    {h:L.unit,show:priced,c:'n',f:unit},
+    {h:L.qty,c:'n',f:i=>fmt(i.qty)},
+    {h:L.line,show:priced,c:'t',f:line},
+    {h:L.notes,show:any(i=>i.notes),f:i=>e(i.notes||'')}
+  ].filter(c=>c.show!==false);
+  const cl=[ci.country&&`${L.country}: ${e(ci.country)}`,ci.contact&&`${L.contact}: ${e(ci.contact)}`,ci.email&&`${L.email}: ${e(ci.email)}`,ci.phone&&`${L.phone}: ${e(ci.phone)}`].filter(Boolean).join(' · ');
+  const co=d.company||db.company||'',em=d.email||db.email||'',ph=d.phone||db.phone||'';
+  const terms=priced?[[L.delivery,d.delivery],[L.payment,d.payment],[L.location,d.location]].filter(t=>String(t[1]||'').trim()):[[L.location,d.location]].filter(t=>String(t[1]||'').trim());
+  const dash=v=>v?fmt(v)+' '+L.kg:'—';
+  const wts=`<div class="wt"><div><small>${L.pieces}</small>${fmt(d.pieces)}</div><div><small>${L.cartons}</small>${pk.cartons?fmt(pk.cartons):'—'}</div><div><small>${L.net}</small>${dash(pk.net)}</div><div><small>${L.gross}</small>${dash(pk.gross)}</div></div>`;
+  const refs=[`<span>${L.quote}: <b>${e(d.quoteNo||'')}</b></span>`];
+  if(k==='inv'&&d.pi&&d.pi.no)refs.push(`<span>${L.pref}: <b>${e(d.pi.no)}</b></span>`);
+  if(k==='pl'&&d.inv&&d.inv.no)refs.push(`<span>${L.iref}: <b>${e(d.inv.no)}</b></span>`);
+  return `<div class="sqd${o.pdf?' pdf':''}" ${A?'dir="rtl"':''}>
+<div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div></div></div>
+<div class="ttl"><h1>${L[k]}</h1><div class="meta"><span>${L.no}: <b>${e(d.no)}</b></span><span>${L.date}: <b>${e(d.date)}</b></span>${refs.join('')}</div></div>
+<div class="cl"><small>${L.client}</small><h3>${e(d.client)}</h3>${cl?`<div>${cl}</div>`:''}</div>
+<table class="${o.pdf?'':'table '}items"><thead><tr>${cols.map(c=>`<th${c.c==='idx'?' class="idx"':''}>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map((i,n)=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i,n)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+${priced?`<div class="sum"><div class="pcs"><small>${L.pieces}</small><b>${fmt(d.pieces)}</b></div><div class="tot"><small>${L.total}</small><span>${money(d.total,d.currency)}</span></div></div>
+<div class="words">${e(amountWords(d.total,A,d.currency))}</div>`:''}
+${k==='pi'?'':wts}
+${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
+${o.print?`<div class="sign"><div>${L.by}: <b>${e(d.createdByName||'—')}</b></div></div>`:''}
+</div>`;
+};
+
+/* ---------- numbering (shared counters, one per year) ---------- */
+async function nextNo(prefix,key){
+  const y=new Date().getFullYear(),ref=window.sqFirestore.collection('counters').doc(key+y);
+  const n=await window.sqFirestore.runTransaction(async tx=>{
+    const s=await tx.get(ref);
+    if(!s.exists){tx.set(ref,{n:1});return 1}
+    const v=(s.data().n||0)+1;tx.update(ref,{n:v});return v;
+  });
+  return `${prefix}-${y}-${String(n).padStart(3,'0')}`;
+}
+
+/* ---------- orders listener (manager only) ---------- */
+function startOrders(){
+  stopOrders();
+  if(!isMgr()||!window.sqFirestore)return;
+  unsub=window.sqFirestore.collection('orders').onSnapshot(snap=>{
+    orders=snap.docs.map(d=>d.data()).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+    if(!document.getElementById('modalRoot')?.innerHTML.trim()&&(page==='orders'||page==='quotes'))render(page);
+  },err=>console.warn('orders listener failed',err));
+}
+function stopOrders(){if(unsub){try{unsub()}catch(x){}unsub=null}orders=[]}
+const pLogin=window.sqOnLogin;
+window.sqOnLogin=async function(){const r=await (pLogin&&pLogin.apply(this,arguments));try{startOrders()}catch(x){console.warn(x)}return r};
+const pLogout=window.sqOnLogout;
+window.sqOnLogout=function(){stopOrders();return pLogout&&pLogout.apply(this,arguments)};
+
+/* ---------- quantity form: new proforma / final invoice / edit ---------- */
+let form=null;
+function formRows(src,cur,refTitle){
+  return src.map((i,n)=>`<tr><td>${n+1}</td><td>${e(i.name)}${sz(i)?`<br><small>${e(sz(i))}</small>`:''}</td><td>${fmt(i.__ref)}</td><td><input class="input sq-oq" data-k="${n}" type="number" inputmode="decimal" min="0" step="any" value="${cur[n]}" oninput="sqOrdSum()" style="min-width:80px"></td></tr>`).join('');
+}
+window.sqOrdSum=function(){
+  let t=0;document.querySelectorAll('#modalRoot .sq-oq').forEach(x=>t+=num(x.value));
+  const el=document.getElementById('sqOrdPieces');if(el)el.textContent=fmt(t);
+};
+window.sqOrderForm=function(kind,id){
+  if(!isMgr())return alert(ar()?'هذه العملية للمدير فقط.':'Managers only.');
+  let src,cur,title,btn,refTitle,wt=false,o=null,q=null;
+  if(kind==='new'){
+    q=findQuote(id);if(!q)return;
+    if(q.status!=='approved')return alert(ar()?'يجب اعتماد عرض السعر أولاً.':'The quotation must be approved first.');
+    const ex=orderOfQuote(id);if(ex)return window.sqOrderView(ex.id);
+    src=(q.items||[]).map(i=>({...i,__ref:+i.qty}));cur=src.map(i=>i.__ref);
+    title=ar()?'تحويل عرض السعر إلى فاتورة مبدئية':'Convert quotation to proforma invoice';btn=ar()?'إنشاء الفاتورة المبدئية':'Create proforma invoice';
+    refTitle=ar()?'الكمية بالعرض':'Quoted qty';
+  }else{
+    o=findOrder(id);if(!o)return;
+    const final=kind==='final'||(kind==='edit'&&o.stage==='final');
+    src=(o.items||[]).map(i=>({...i,__ref:+i.qty}));
+    cur=src.map(i=>final?(i.fqty!=null?+i.fqty:+i.qty):+i.qty);
+    wt=final;
+    title=kind==='final'?(ar()?'تحويل إلى فاتورة نهائية وبيان تعبئة':'Convert to final invoice & packing list'):(ar()?'تعديل الكميات':'Edit quantities');
+    btn=kind==='final'?(ar()?'إنشاء الفاتورة النهائية وبيان التعبئة':'Create final invoice & packing list'):(ar()?'حفظ':'Save');
+    refTitle=final?(ar()?'كمية المبدئية':'Proforma qty'):(ar()?'الكمية بالعرض':'Quoted qty');
+  }
+  form={kind,id};
+  const base=q||o,pk=(o&&o.pk)||{};
+  modal(`<div class="head"><h2>${title}</h2><button onclick="closeM()">×</button></div>
+  <p><b>${e(base.client)}</b> · ${e(base.no||base.quoteNo||'')}</p>${intNote(base)}
+  <div style="overflow:auto"><table class="table"><tr><th>#</th><th>${ar()?'الصنف':'Item'}</th><th>${refTitle}</th><th>${ar()?'الكمية المطلوبة':'Order qty'}</th></tr>${formRows(src,cur)}</table></div>
+  <div class="notice" style="margin:8px 0">${ar()?'اكتب 0 لحذف بند من الفاتورة.':'Enter 0 to leave a line out.'} · <b>${ar()?'إجمالي عدد القطع':'Total pieces'}: <span id="sqOrdPieces">${fmt(cur.reduce((a,b)=>a+b,0))}</span></b></div>
+  ${wt?`<div class="field"><label>${ar()?'تاريخ الفاتورة النهائية (وبيان التعبئة)':'Final invoice date (also used for the packing list)'}</label><input class="input" id="sqInvDate" type="date" value="${(o&&o.inv&&o.inv.date)||today()}"></div>
+  <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">
+    <div class="field"><label>${ar()?'عدد الطرود':'Cartons'}</label><input class="input" id="sqCt" type="number" inputmode="numeric" min="0" step="1" value="${pk.cartons||''}"></div>
+    <div class="field"><label>${ar()?'الوزن الصافي (كجم)':'Net weight (kg)'}</label><input class="input" id="sqNw" type="number" inputmode="decimal" min="0" step="any" value="${pk.net||''}"></div>
+    <div class="field"><label>${ar()?'الوزن القائم (كجم)':'Gross weight (kg)'}</label><input class="input" id="sqGw" type="number" inputmode="decimal" min="0" step="any" value="${pk.gross||''}"></div></div>`:''}
+  <div class="actions" style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="sqOrdGo" onclick="sqOrderSave()">${btn}</button><button class="btn secondary" onclick="closeM()">${ar()?'إلغاء':'Cancel'}</button></div>`);
+};
+window.sqOrderSave=async function(){
+  if(!form||!isMgr())return;
+  const qs=[...document.querySelectorAll('#modalRoot .sq-oq')].map(x=>num(x.value));
+  if(!qs.some(v=>v>0))return alert(ar()?'أدخل كمية واحدة على الأقل.':'Enter at least one quantity.');
+  if(qs.some(v=>v<0))return alert(ar()?'الكمية لا يمكن أن تكون سالبة.':'Quantities cannot be negative.');
+  let ct=0,nw=0,gw=0,idate='';
+  const hasW=!!document.getElementById('sqCt');
+  if(hasW){idate=(document.getElementById('sqInvDate')||{}).value||'';if(!/^\d{4}-\d{2}-\d{2}$/.test(idate))return alert(ar()?'أدخل تاريخ الفاتورة.':'Enter the invoice date.')}
+  if(hasW){ct=num(document.getElementById('sqCt').value);nw=num(document.getElementById('sqNw').value);gw=num(document.getElementById('sqGw').value);
+    if(nw&&gw&&gw<nw&&!confirm(ar()?'الوزن القائم أقل من الصافي. هل تريد المتابعة؟':'Gross weight is lower than net weight. Continue?'))return;}
+  const btn=document.getElementById('sqOrdGo');if(btn)btn.disabled=true;
+  const fs=window.sqFirestore,by=prof().displayName||prof().email||'Manager',now=new Date().toISOString();
+  try{
+    if(form.kind==='new'){
+      const q=findQuote(form.id),pino=await nextNo('PI','pi');
+      const rate=q.currency==='USD'?(+q.rate||+db.rate):(+q.rate||+db.rate||1);
+      const o={id:'o'+Date.now(),quoteId:String(q.id),quoteNo:q.no,client:q.client,clientInfo:q.clientInfo||{},lang:q.lang||'ar',currency:q.currency,rate,
+        company:q.company||'',email:q.email||'',phone:q.phone||'',delivery:q.delivery||'',payment:q.payment||'',location:q.location||'',
+        items:(q.items||[]).map((i,n)=>({code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:sz(i),notes:i.notes||'',unitEGP:+i.unitEGP||0,quoteQty:+i.qty||0,qty:qs[n]})),
+        stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
+      await fs.collection('orders').doc(o.id).set(JSON.parse(JSON.stringify(o)));
+      if(!findOrder(o.id))orders.unshift(o);
+      closeM();render(page);window.sqOrderView(o.id,'pi');
+    }else{
+      const o=findOrder(form.id),final=form.kind==='final'||o.stage==='final';
+      const items=o.items.map((i,n)=>final?{...i,fqty:qs[n]}:{...i,qty:qs[n]});
+      let patch={items,updatedAt:now};
+      if(form.kind==='final'){
+        const invno=await nextNo('INV','inv'),pl='PL'+invno.slice(3);
+        patch={...patch,stage:'final',inv:{no:invno,date:idate},pk:{no:pl,date:idate,cartons:ct,net:nw,gross:gw}};
+      }else if(final){patch.pk={...(o.pk||{}),date:idate,cartons:ct,net:nw,gross:gw};patch.inv={...(o.inv||{}),date:idate}}
+      await fs.collection('orders').doc(o.id).update(JSON.parse(JSON.stringify(patch)));
+      Object.assign(o,patch);
+      closeM();render(page);window.sqOrderView(o.id,form.kind==='final'?'inv':(final?'inv':'pi'));
+    }
+  }catch(err){if(btn)btn.disabled=false;alert((ar()?'تعذر الحفظ: ':'Save failed: ')+(err.message||err))}
+};
+
+/* ---------- viewing / printing ---------- */
+window.sqOrderView=function(id,kind){
+  const o=findOrder(id);if(!o)return;
+  const kinds=o.stage==='final'?['pi','inv','pl']:['pi'];
+  kind=kinds.includes(kind)?kind:(o.stage==='final'?'inv':'pi');
+  const d=docOf(o,kind),names={pi:ar()?'مبدئية':'Proforma',inv:ar()?'نهائية':'Final invoice',pl:ar()?'بيان تعبئة':'Packing list'};
+  modal(`<div class="head"><h2>${e(d.no)}</h2><button onclick="closeM()">×</button></div>
+  ${intNote(o)}
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${kinds.map(k=>`<button class="btn ${k===kind?'':'secondary'}" onclick="sqOrderView('${o.id}','${k}')">${names[k]}</button>`).join('')}</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="sqOrdPrint('${o.id}','${kind}')">${ar()?'طباعة / PDF':'Print / PDF'}</button><button class="btn secondary" onclick="sqOrdShare('${o.id}','${kind}')">${ar()?'مشاركة':'Share'}</button>
+  <button class="btn secondary" onclick="sqOrderForm('edit','${o.id}')">${ar()?'تعديل الكميات':'Edit quantities'}</button>
+  ${o.stage==='proforma'?`<button class="btn" style="background:#138b82" onclick="sqOrderForm('final','${o.id}')">${ar()?'⇒ تحويل إلى فاتورة نهائية + بيان تعبئة':'⇒ Final invoice + packing list'}</button>`:''}</div>
+  <div class="sq-docview" style="overflow:auto">${window.sqQuoteHTML(d,{})}</div>`);
+};
+window.sqOrdPrint=(id,k)=>{const o=findOrder(id);if(o)window.sqDocPrint(docOf(o,k))};
+window.sqOrdShare=(id,k)=>{const o=findOrder(id);if(o)window.sqDocShare(docOf(o,k))};
+window.sqOrderDelete=async function(id){
+  const o=findOrder(id);if(!o||!isMgr())return;
+  if(o.stage!=='proforma')return alert(ar()?'لا يمكن حذف فاتورة نهائية.':'A final invoice cannot be deleted.');
+  if(!confirm(ar()?`حذف الفاتورة المبدئية ${o.pi.no}؟ (رقمها لن يُعاد استخدامه)`:`Delete proforma ${o.pi.no}? (its number will not be reused)`))return;
+  try{await window.sqFirestore.collection('orders').doc(o.id).delete();orders=orders.filter(x=>x.id!==o.id);render('orders')}catch(err){alert((ar()?'تعذر الحذف: ':'Delete failed: ')+(err.message||err))}
+};
+
+/* ---------- orders page ---------- */
+function ordersPage(){
+  const rows=orders.map(o=>{
+    const k=o.stage==='final'?'inv':'pi',d=docOf(o,k);
+    return `<tr><td>${e(o.client)}<br><small>${e(o.quoteNo||'')}</small></td><td>${e(o.pi?.no||'')}</td><td>${e(o.inv?.no||'—')}${o.pk?.no?`<br><small>${e(o.pk.no)}</small>`:''}</td>
+    <td>${o.stage==='final'?(ar()?'نهائية':'Final'):(ar()?'مبدئية':'Proforma')}</td><td>${fmt(d.pieces)}</td><td>${money(d.total,o.currency)}</td>
+    <td><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'عرض':'View'}</button>${o.stage==='proforma'?`<button class="btn" onclick="sqOrderForm('final','${o.id}')">${ar()?'فاتورة نهائية':'Final'}</button><button class="btn danger" onclick="sqOrderDelete('${o.id}')">${ar()?'حذف':'Delete'}</button>`:''}</td></tr>`}).join('');
+  return `<div class="panel"><div class="head"><h2>${ar()?'الفواتير وبيانات التعبئة':'Invoices & packing lists'}</h2></div>
+  ${orders.length?`<div style="overflow:auto"><table class="table"><tr><th>${ar()?'العميل / العرض':'Client / Quote'}</th><th>${ar()?'مبدئية':'Proforma'}</th><th>${ar()?'نهائية / تعبئة':'Final / Packing'}</th><th>${ar()?'الحالة':'Status'}</th><th>${ar()?'القطع':'Pieces'}</th><th>${T('total')}</th><th>${T('actions')}</th></tr>${rows}</table></div>`
+   :`<div class="empty">${ar()?'لا توجد فواتير بعد. من صفحة عروض الأسعار اضغط «فاتورة مبدئية» على عرض معتمد.':'No invoices yet. In Quotations, press “Proforma” on an approved quotation.'}</div>`}</div>`;
+}
+
+/* ---------- hooks into existing pages ---------- */
+const pRender=window.render;
+window.render=function(p){
+  const r=pRender.apply(this,arguments);
+  try{
+    p=p||'dashboard';
+    if(isMgr()){
+      const nav=document.getElementById('nav');
+      if(nav&&!nav.querySelector('[data-sq-orders]'))nav.insertAdjacentHTML('beforeend',`<button data-sq-orders="1" class="${p==='orders'?'active':''}" onclick="render('orders')">${ar()?'الفواتير':'Invoices'}</button>`);
+      if(p==='orders'){document.getElementById('title').textContent=ar()?'الفواتير':'Invoices';document.getElementById('content').innerHTML=ordersPage();nav.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.hasAttribute('data-sq-orders')))}
+    }
+    if(p==='quotes'){
+      document.querySelectorAll('#content table.table tr').forEach(tr=>{
+        const b=tr.querySelector('button[onclick^="viewQ("]');if(!b)return;
+        const id=(/viewQ\('([^']+)'\)/.exec(b.getAttribute('onclick'))||[])[1],q=findQuote(id);if(!q)return;
+        const cells=tr.children;
+        if(q.currency==='USD'&&(+q.rate)&&cells[4])cells[4].insertAdjacentHTML('beforeend',`<br><small style="color:#738197" title="${ar()?'داخلي':'internal'}">1$ = ${fmt(q.rate,4)}</small>`);
+        if(isMgr()&&q.status==='approved'){
+          const ex=orderOfQuote(id),last=cells[cells.length-1];
+          if(last)last.insertAdjacentHTML('beforeend',ex?`<button class="btn secondary" onclick="sqOrderView('${ex.id}')">${ar()?'الفاتورة':'Invoice'}</button>`:`<button class="btn" onclick="sqOrderForm('new','${String(q.id).replace(/'/g,'')}')">${ar()?'فاتورة مبدئية':'Proforma'}</button>`);
+        }
+      });
+    }
+  }catch(x){console.warn('orders render hook',x)}
+  return r;
+};
+const pView=window.viewQ;
+window.viewQ=function(id){
+  const r=pView.apply(this,arguments);
+  try{
+    const q=findQuote(id),box=document.querySelector('#modalRoot .box');
+    if(q&&box){
+      afterHead(intNote(q));
+      if(isMgr()&&q.status==='approved'){
+        const ex=orderOfQuote(id),h=ex?`<button class="btn secondary" onclick="sqOrderView('${ex.id}')">${ar()?'الفاتورة':'Invoice'}</button>`:`<button class="btn" onclick="sqOrderForm('new','${String(q.id).replace(/'/g,'')}')">${ar()?'⇒ فاتورة مبدئية':'⇒ Proforma invoice'}</button>`;
+        const pb=box.querySelector('button[onclick*="printQ"]');
+        if(pb)pb.insertAdjacentHTML('afterend',h);else box.querySelector('.actions')?.insertAdjacentHTML('beforeend',h);
+      }
+    }
+  }catch(x){console.warn(x)}
+  return r;
+};
+const pPrev=window.previewDraft;
+window.previewDraft=function(){const r=pPrev.apply(this,arguments);try{afterHead(intNote(window.sqDraft))}catch(x){}return r};
+const pS2=window.quoteStageTwo;
+window.quoteStageTwo=function(){
+  const r=pS2.apply(this,arguments);
+  try{const m=(window.sqFlow&&window.sqFlow.meta)||{};if(m.currency==='USD')afterHead(intNote({currency:'USD',rate:m.rate||db.rate}))}catch(x){}
+  return r;
+};
+})();
+</script>
