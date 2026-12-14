@@ -1118,13 +1118,14 @@ window.productForm=productForm=function(x){
 /* v3.16 quotation document: one clean layout for preview, saved view, print/PDF and share. Internal product codes are never shown. */
 (function(){
 const css=`
+.sqd,.sqd *{letter-spacing:0!important}
 .sqd{font-family:Arial,Tahoma,sans-serif;color:#203047;font-size:14px;line-height:1.55}
 .sqd *{box-sizing:border-box}
 .sqd .hd{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:14px;border-bottom:3px solid #138b82;margin-bottom:16px}
 .sqd .hd img{max-height:80px;max-width:220px;object-fit:contain;display:block}
 .sqd .co{text-align:end}.sqd .co h2{margin:0 0 3px;font-size:20px}.sqd .co div{color:#5c6b7a;font-size:13px}
 .sqd .ttl{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.sqd .ttl h1{margin:0;font-size:27px;color:#138b82;letter-spacing:.3px}
+.sqd .ttl h1{margin:0;font-size:27px;color:#138b82;letter-spacing:0;word-spacing:0}
 .sqd .meta{display:flex;gap:8px;flex-wrap:wrap}
 .sqd .meta span{background:#eef6f6;border-radius:8px;padding:6px 11px;font-size:13px;color:#456}
 .sqd .meta b{color:#203047}
@@ -1283,7 +1284,7 @@ window.sqPdfFromJpegs=function(pages){/* pages:[{b:Uint8Array,w,h,pw,ph}] -> Blo
   put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
   obj(1,()=>put('<< /Type /Catalog /Pages 2 0 R >>'));
   obj(2,()=>put('<< /Type /Pages /Count '+n+' /Kids ['+pages.map((_,k)=>(3+k*3)+' 0 R').join(' ')+'] >>'));
-  pages.forEach((p,k)=>{const pg=3+k*3,ct=pg+1,im=pg+2,dw=W,dh=W*p.h/p.w,c='q '+dw.toFixed(2)+' 0 0 '+dh.toFixed(2)+' 0 '+(Hh-dh).toFixed(2)+' cm /Im0 Do Q';
+  pages.forEach((p,k)=>{const pg=3+k*3,ct=pg+1,im=pg+2,sc=Math.min(1,(Hh-8)/(W*p.h/p.w)),dw=W*sc,dh=W*p.h/p.w*sc,c='q '+dw.toFixed(2)+' 0 0 '+dh.toFixed(2)+' '+((W-dw)/2).toFixed(2)+' '+(Hh-dh).toFixed(2)+' cm /Im0 Do Q';
     obj(pg,()=>put('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+Hh+'] /Resources << /XObject << /Im0 '+im+' 0 R >> >> /Contents '+ct+' 0 R >>'));
     obj(ct,()=>put('<< /Length '+c.length+' >>\nstream\n'+c+'\nendstream'));
     obj(im,()=>{put('<< /Type /XObject /Subtype /Image /Width '+p.w+' /Height '+p.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+p.b.length+' >>\nstream\n');put(p.b);put('\nendstream')});
@@ -1297,9 +1298,10 @@ window.sqPdfFromJpegs=function(pages){/* pages:[{b:Uint8Array,w,h,pw,ph}] -> Blo
 window.sqCanvasToPdf=function(canvas,breaks,contentH){
   const W=595.28,Hh=841.89,pagePx=Math.floor(canvas.width*Hh/W),pages=[],H=Math.min(canvas.height,Math.max(1,Math.round(contentH||canvas.height)));
   breaks=(breaks||[]).slice().sort((a,b)=>a-b);
+  const fit=H>pagePx&&H<=pagePx*1.22;
   for(let y=0;y<H;){
     let end=H;
-    if(H-y>pagePx){const lim=y+pagePx;end=lim;for(const b of breaks)if(b>y+pagePx*0.4&&b<=lim)end=b}
+    if(!fit&&H-y>pagePx){const lim=y+pagePx;end=lim;for(const b of breaks)if(b>y+pagePx*0.4&&b<=lim)end=b}
     const h=Math.max(1,Math.round(end-y)),c=document.createElement('canvas');c.width=canvas.width;c.height=h;
     const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,h);x.drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
     const u=c.toDataURL('image/jpeg',0.92),bin=atob(u.split(',')[1]),b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);
@@ -1343,7 +1345,7 @@ function fileModal(q,blob){
 window.sqInPage=id=>{const q=find(id);if(q)inPagePrint(q)};
 window.sqShareFile=async function(){
   const f=new File([window.__sqBlob],window.__sqName,{type:'application/pdf'});
-  try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:window.__sqName});else alert(isAr()?'المشاركة غير مدعومة على هذا الجهاز، استخدم «فتح / حفظ PDF».':'Sharing is not supported here. Use Open / Save PDF.')}catch(e){if(e&&e.name!=='AbortError')alert(String(e.message||e))}
+  try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else alert(isAr()?'المشاركة غير مدعومة على هذا الجهاز، استخدم «فتح / حفظ PDF».':'Sharing is not supported here. Use Open / Save PDF.')}catch(e){if(e&&e.name!=='AbortError')alert(String(e.message||e))}
 };
 async function run(q,share){
   const t=toast(isAr()?'جارٍ تجهيز ملف PDF…':'Preparing PDF…');
@@ -1352,7 +1354,7 @@ async function run(q,share){
   t.remove();
   if(share){
     const f=new File([blob],(q.no||'quotation')+'.pdf',{type:'application/pdf'});
-    try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:q.no});return 'shared'}}
+    try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return 'shared'}}
     catch(e){if(e&&e.name==='AbortError')return 'cancel'}
   }
   fileModal(q,blob);return 'modal';
