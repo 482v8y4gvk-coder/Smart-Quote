@@ -564,7 +564,7 @@ const COLS={
   products:{key:x=>x.code,sort:cmp(x=>x.code,true),write:()=>isManager()||window.sqCan('productsAccess')},
   groups:{key:x=>x.name,sort:cmp(x=>x.name),write:()=>isManager()||window.sqCan('productsAccess')}
 };
-const SETTINGS_KEYS=['company','email','phone','rate','delivery','valid','payment','location','quoteOptions'];
+const SETTINGS_KEYS=['company','email','phone','crNo','taxNo','rate','delivery','valid','payment','location','quoteOptions'];
 const synced={clients:new Map(),products:new Map(),groups:new Map()};
 let localSeed=null,seeded=[],syncedSettings='',unsubs=[],suspended=true,timer=null,busy=false,again=false,alerted=false,loadErr=false,pushErr=false,lastState='ok';
 const idOf=k=>encodeURIComponent(String(k)).replace(/\./g,'%2E').replace(/^__/,'%5F%5F');
@@ -1190,7 +1190,7 @@ window.sqQuoteHTML=function(q,o){
   const co=q.company||db.company||'',em=q.email||db.email||'',ph=q.phone||db.phone||'';
   const terms=[[L.delivery,q.delivery],[L.valid,validTxt+(until?` (${L.until} ${until})`:'')],[L.payment,q.payment],[L.location,q.location]].filter(t=>String(t[1]||'').trim());
   return `<div class="sqd${o.pdf?' pdf':''}" ${ar?'dir="rtl"':''}>
-<div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div></div></div>
+<div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div>${window.sqRegLine?window.sqRegLine(ar):''}</div></div>
 <div class="ttl"><h1>${L.quotation}</h1><div class="meta"><span>${L.no}: <b>${e(q.no||'')}</b></span><span>${L.date}: <b>${e(q.date||'')}</b></span>${until?`<span>${L.until}: <b>${e(until)}</b></span>`:''}</div></div>
 <div class="cl"><small>${L.client}</small><h3>${e(q.client)}</h3>${cl?`<div>${cl}</div>`:''}</div>
 <table class="${o.pdf?'':'table '}items"><thead><tr>${cols.map(c=>`<th${c.c==='idx'?' class="idx"':''}>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map((i,k)=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i,k)}</td>`).join('')}</tr>`).join('')}</tbody></table>
@@ -1438,7 +1438,7 @@ window.sqOrderHTML=function(d,o){
   if(k==='inv'&&d.pi&&d.pi.no)refs.push(`<span>${L.pref}: <b>${e(d.pi.no)}</b></span>`);
   if(k==='pl'&&d.inv&&d.inv.no)refs.push(`<span>${L.iref}: <b>${e(d.inv.no)}</b></span>`);
   return `<div class="sqd${o.pdf?' pdf':''}" ${A?'dir="rtl"':''}>
-<div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div></div></div>
+<div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div>${window.sqRegLine?window.sqRegLine(A):''}</div></div>
 <div class="ttl"><h1>${L[k]}</h1><div class="meta"><span>${L.no}: <b>${e(d.no)}</b></span><span>${L.date}: <b>${e(d.date)}</b></span>${refs.join('')}</div></div>
 <div class="cl"><small>${L.client}</small><h3>${e(d.client)}</h3>${cl?`<div>${cl}</div>`:''}</div>
 <table class="${o.pdf?'':'table '}items"><thead><tr>${cols.map(c=>`<th${c.c==='idx'?' class="idx"':''}>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map((i,n)=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i,n)}</td>`).join('')}</tr>`).join('')}</tbody></table>
@@ -1639,6 +1639,42 @@ const pS2=window.quoteStageTwo;
 window.quoteStageTwo=function(){
   const r=pS2.apply(this,arguments);
   try{const m=(window.sqFlow&&window.sqFlow.meta)||{};if(m.currency==='USD')afterHead(intNote({currency:'USD',rate:m.rate||db.rate}))}catch(x){}
+  return r;
+};
+})();
+</script>
+<script>
+/* v3.22 company registration numbers (commercial register + tax registration) */
+(function(){
+const ar=()=>lang==='ar';
+window.sqRegLine=function(A){
+  const cr=String(db.crNo||'').trim(),tx=String(db.taxNo||'').trim();
+  if(!cr&&!tx)return '';
+  const p=[];
+  if(cr)p.push((A?'السجل التجاري':'Commercial Reg. No.')+': <b><bdi dir="ltr">'+esc(cr)+'</bdi></b>');
+  if(tx)p.push((A?'رقم التسجيل الضريبي':'Tax Reg. No.')+': <b><bdi dir="ltr">'+esc(tx)+'</bdi></b>');
+  return '<div class="reg">'+p.join(' · ')+'</div>';
+};
+const st=document.createElement('style');st.textContent='.sqd .hd .co .reg{font-size:12.5px;color:#5c6b7a;margin-top:2px}';document.head.appendChild(st);
+const pSave=window.saveSettings;
+window.saveSettings=function(){
+  const a=document.getElementById('s_crNo'),b=document.getElementById('s_taxNo');
+  if(a)db.crNo=a.value.trim();if(b)db.taxNo=b.value.trim();
+  return pSave.apply(this,arguments);
+};
+const pRender=window.render;
+window.render=function(p){
+  const r=pRender.apply(this,arguments);
+  try{
+    if((p||'dashboard')==='settings'&&window.smartQuoteUserProfile?.role==='manager'){
+      const g=document.querySelector('#content .panel .grid'),ph=document.getElementById('s_phone');
+      if(g&&ph&&!document.getElementById('s_crNo')){
+        const f=(id,l,v)=>`<div class="field"><label>${l}</label><input class="input" id="${id}" value="${esc(v||'')}" inputmode="text" autocomplete="off"></div>`;
+        const holder=ph.closest('.field')||ph.parentElement;
+        holder.insertAdjacentHTML('afterend',f('s_crNo',ar()?'رقم السجل التجاري':'Commercial register no.',db.crNo)+f('s_taxNo',ar()?'رقم التسجيل الضريبي':'Tax registration no.',db.taxNo));
+      }
+    }
+  }catch(x){console.warn(x)}
   return r;
 };
 })();
