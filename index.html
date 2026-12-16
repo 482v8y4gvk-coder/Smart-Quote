@@ -1573,8 +1573,23 @@ window.sqOrderView=function(id,kind){
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${kinds.map(k=>`<button class="btn ${k===kind?'':'secondary'}" onclick="sqOrderView('${o.id}','${k}')">${names[k]}</button>`).join('')}</div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="sqOrdPrint('${o.id}','${kind}')">${ar()?'طباعة / PDF':'Print / PDF'}</button><button class="btn secondary" onclick="sqOrdShare('${o.id}','${kind}')">${ar()?'مشاركة':'Share'}</button>
   <button class="btn secondary" onclick="sqOrderForm('edit','${o.id}')">${ar()?'تعديل الكميات':'Edit quantities'}</button>
+  <button class="btn secondary" onclick="sqOrderBank('${o.id}')">🏦 ${o.bank?(ar()?'تغيير الحساب البنكي':'Change bank account'):(ar()?'إضافة حساب بنكي':'Add bank account')}</button>
   ${o.stage==='proforma'?`<button class="btn" style="background:#138b82" onclick="sqOrderForm('final','${o.id}')">${ar()?'⇒ تحويل إلى فاتورة نهائية + بيان تعبئة':'⇒ Final invoice + packing list'}</button>`:''}</div>
   <div class="sq-docview" style="overflow:auto">${window.sqQuoteHTML(d,{})}</div>`);
+};
+window.sqOrderBank=function(id){
+  const o=findOrder(id);if(!o||!isMgr())return;
+  modal(`<div class="head"><h2>🏦 ${ar()?'الحساب البنكي':'Bank account'} · ${e((o.inv&&o.inv.no)||(o.pi&&o.pi.no)||'')}</h2><button onclick="closeM()">×</button></div>
+  <p class="notice">${ar()?'يظهر على الفاتورة المبدئية والنهائية (وليس بيان التعبئة). لا يغيّر الأسعار.':'Shown on the proforma and final invoice (not the packing list). Prices are not changed.'}</p>
+  ${window.sqBankSelect('sqOrdBankOnly',o.currency,o.bank||{id:''})}
+  <div class="actions" style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="sqOrderBankSave('${o.id}')">${ar()?'حفظ':'Save'}</button><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'رجوع':'Back'}</button></div>`);
+};
+window.sqOrderBankSave=async function(id){
+  const o=findOrder(id);if(!o||!isMgr())return;
+  const bank=window.sqBankFromSelect('sqOrdBankOnly');
+  try{await window.sqFirestore.collection('orders').doc(o.id).update({bank:bank?JSON.parse(JSON.stringify(bank)):null});o.bank=bank}
+  catch(err){return alert((ar()?'تعذر الحفظ: ':'Save failed: ')+(err.message||err))}
+  window.sqOrderView(o.id,o.stage==='final'?'inv':'pi');
 };
 window.sqOrdPrint=(id,k)=>{const o=findOrder(id);if(o)window.sqDocPrint(docOf(o,k))};
 window.sqOrdShare=(id,k)=>{const o=findOrder(id);if(o)window.sqDocShare(docOf(o,k))};
