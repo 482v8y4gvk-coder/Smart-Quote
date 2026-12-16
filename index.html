@@ -1386,6 +1386,7 @@ const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getF
 const sz=i=>i.size||i.measure||i.measurement||'';
 let orders=[],unsub=null;
 window.sqOrders=()=>orders;
+window.__sqOrd=()=>({findOrder,nextNo,today,docOf,isMgr,fmt,num,sz,addLocal:o=>{if(!findOrder(o.id))orders.unshift(o)}});
 const findQuote=id=>(db.quotes||[]).find(x=>String(x.id)===String(id));
 const findOrder=id=>orders.find(x=>String(x.id)===String(id));
 const orderOfQuote=id=>orders.find(x=>String(x.quoteId)===String(id));
@@ -1437,7 +1438,7 @@ window.sqOrderHTML=function(d,o){
   const dash=v=>v?fmt(v)+' '+L.kg:'—';
   const wts=`<div class="wt"><div><small>${L.pieces}</small>${fmt(d.pieces)}</div><div><small>${L.cartons}</small>${pk.cartons?fmt(pk.cartons):'—'}</div><div><small>${L.net}</small>${dash(pk.net)}</div><div><small>${L.gross}</small>${dash(pk.gross)}</div></div>`;
   const refs=[];
-  if(k==='pi')refs.push(`<span>${L.quote}: <b>${e(d.quoteNo||'')}</b></span>`);
+  if(k==='pi'&&d.quoteNo)refs.push(`<span>${L.quote}: <b>${e(d.quoteNo||'')}</b></span>`);
   if(k==='pl'&&d.inv&&d.inv.no)refs.push(`<span>${L.iref}: <b>${e(d.inv.no)}</b></span>`);
   return `<div class="sqd${o.pdf?' pdf':''}" ${A?'dir="rtl"':''}>
 <div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div>${window.sqRegLine?window.sqRegLine(A):''}</div></div>
@@ -1565,14 +1566,15 @@ window.sqOrderSave=async function(){
 /* ---------- viewing / printing ---------- */
 window.sqOrderView=function(id,kind){
   const o=findOrder(id);if(!o)return;
-  const kinds=o.stage==='final'?['pi','inv','pl']:['pi'];
+  const kinds=o.stage==='final'?(o.pi?['pi','inv','pl']:['inv','pl']):['pi'];
   kind=kinds.includes(kind)?kind:(o.stage==='final'?'inv':'pi');
   const d=docOf(o,kind),names={pi:ar()?'مبدئية':'Proforma',inv:ar()?'نهائية':'Final invoice',pl:ar()?'بيان تعبئة':'Packing list'};
   modal(`<div class="head"><h2>${e(d.no)}</h2><button onclick="closeM()">×</button></div>
-  ${intNote(o)}
+  ${intNote(o)}${window.sqCopyNote?window.sqCopyNote(o):''}
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${kinds.map(k=>`<button class="btn ${k===kind?'':'secondary'}" onclick="sqOrderView('${o.id}','${k}')">${names[k]}</button>`).join('')}</div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="sqOrdPrint('${o.id}','${kind}')">${ar()?'طباعة / PDF':'Print / PDF'}</button><button class="btn secondary" onclick="sqOrdShare('${o.id}','${kind}')">${ar()?'مشاركة':'Share'}</button>
   <button class="btn secondary" onclick="sqOrderForm('edit','${o.id}')">${ar()?'تعديل الكميات':'Edit quantities'}</button>
+  <button class="btn secondary" onclick="sqOrderCopy('${o.id}')">📄 ${ar()?'نسخ':'Copy'}</button>
   <button class="btn secondary" onclick="sqOrderBank('${o.id}')">🏦 ${o.bank?(ar()?'تغيير الحساب البنكي':'Change bank account'):(ar()?'إضافة حساب بنكي':'Add bank account')}</button>
   ${o.stage==='proforma'?`<button class="btn" style="background:#138b82" onclick="sqOrderForm('final','${o.id}')">${ar()?'⇒ تحويل إلى فاتورة نهائية + بيان تعبئة':'⇒ Final invoice + packing list'}</button>`:''}</div>
   <div class="sq-docview" style="overflow:auto">${window.sqQuoteHTML(d,{})}</div>`);
@@ -1848,7 +1850,7 @@ window.quoteStageTwo=function(){
     if(fl&&fl.meta&&host&&!document.getElementById('sqBankBox')){
       const cur=fl.meta.currency;
       const key=fl.editId||'new';let selected;
-      if(window.sqBankPick!==undefined&&window.sqBankPickFor===key)selected={id:window.sqBankPick};
+      if(window.sqBankPick!==undefined&&window.sqBankPickFor===key){selected={id:window.sqBankPick};if(window.sqCopyCtx&&window.sqCopyCtx.bank&&window.sqCopyCtx.bank.id===window.sqBankPick)selected=window.sqCopyCtx.bank}
       else if(fl.editId){const q=(db.quotes||[]).find(x=>x.id===fl.editId);selected=q&&q.bank?q.bank:(q?{id:''}:undefined)}
       host.insertAdjacentHTML('afterend',`<div id="sqBankBox">${window.sqBankSelect('sqQBank',cur,selected,true)}</div>`);
       const el=document.getElementById('sqQBank');if(el){window.sqBankPick=el.value;window.sqBankPickFor=key}
@@ -1933,6 +1935,159 @@ window.render=function(p){
     }
   }catch(x){console.warn(x)}
   return r;
+};
+})();
+</script>
+<script>
+/* v3.26 copy a quotation / proforma / final invoice (manager only): new number, editable prices & quantities, private note when same client */
+(function(){
+const ar=()=>lang==='ar';
+const isMgr=()=>{const p=window.smartQuoteUserProfile;return !!(p&&p.role==='manager'&&p.active===true)};
+const E=s=>esc(s);
+const O=()=>window.__sqOrd();
+const sameClient=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
+const noteFor=no=>ar()?`نسخة معدّلة من ${no} (نفس العميل)`:`Edited copy of ${no} (same client)`;
+window.sqCopyNote=function(x){
+  if(!isMgr()||!x||!x.copiedFrom)return '';
+  return `<div class="notice" style="margin:8px 0;border:1px dashed #7a8aa0">📝 ${ar()?'منسوخ من':'Copied from'} <b>${E(x.copiedFrom.no||'')}</b>${x.internalNote?` — ${E(x.internalNote)}`:''} <small>(${ar()?'لك فقط، لا يظهر في المستند':'private, not on the document'})</small></div>`;
+};
+
+/* ---------- quotation copy ---------- */
+const newQ=window.newQuote;
+window.newQuote=function(){window.sqCopyCtx=undefined;return newQ.apply(this,arguments)};
+window.sqCopyQuote=function(id){
+  const q=(db.quotes||[]).find(x=>String(x.id)===String(id));if(!q||!isMgr())return;
+  modal(`<div class="head"><h2>📄 ${ar()?'نسخ عرض السعر':'Copy quotation'} ${E(q.no||'')}</h2><button onclick="closeM()">×</button></div>
+  <p><b>${E(q.client)}</b></p>
+  <div class="field"><label>${ar()?'الأسعار في العرض الجديد':'Prices in the new quotation'}</label>
+  <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="radio" name="sqCpMode" value="same" checked> <span>${ar()?'نفس أسعار هذا العرض (وسعر الدولار نفسه)':'Same prices as this quotation (same USD rate)'}</span></label>
+  <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="radio" name="sqCpMode" value="now"> <span>${ar()?'أسعار اليوم (من قاعدة الأصناف وسعر الدولار الحالي)':"Today's prices (current product list and USD rate)"}</span></label></div>
+  <p class="notice">${ar()?'تعدّل بعدها العميل والأصناف والكميات والأسعار كما تشاء، ويُحفظ برقم عرض جديد.':'Then edit client, items, quantities and prices; it is saved under a new quotation number.'}</p>
+  <div class="actions" style="display:flex;gap:8px"><button class="btn" onclick="sqCopyQuoteGo('${String(q.id).replace(/'/g,'')}')">${ar()?'متابعة':'Continue'}</button><button class="btn secondary" onclick="closeM();viewQ('${String(q.id).replace(/'/g,'')}')">${ar()?'رجوع':'Back'}</button></div>`);
+};
+window.sqCopyQuoteGo=function(id){
+  const q=(db.quotes||[]).find(x=>String(x.id)===String(id));if(!q||!isMgr())return;
+  const mode=(document.querySelector('input[name="sqCpMode"]:checked')||{}).value||'same';
+  const meta={client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:mode==='same'?q.rate:(db.rate||q.rate),delivery:q.delivery,valid:q.valid,payment:q.payment,location:q.location};
+  window.sqFlow={editId:null,meta,items:[]};
+  const missing=[];
+  (q.items||[]).forEach(i=>{
+    const p=db.products.find(x=>x.code===i.code);
+    if(!p){missing.push(i.name||i.code);return}
+    const ov={},ar2=meta.lang==='ar',dflt=ar2?(p.contentsAr||p.contents):p.contents;
+    if(mode==='same'){const now=getprice(p,meta.model);if(Math.abs((+i.unitEGP||0)-now)>0.005)ov.priceEGP=+i.unitEGP}
+    if(String(i.contents||'')!==String(dflt||''))ov.contents=i.contents||'';
+    const msz=i.measure||i.size||'';if(i.size&&i.size!==(i.measure||''))ov.size=i.size;
+    const it={code:i.code,measure:i.measure||msz,name:i.name,qty:+i.qty||1,notes:i.notes||'',unitEGP:+i.unitEGP||0};
+    if(Object.keys(ov).length)it.ov=ov;
+    window.sqFlow.items.push(it);
+  });
+  window.sqCopyCtx={id:q.id,no:q.no,client:q.client,bank:q.bank||null};
+  window.sqBankPick=q.bank?q.bank.id:'';window.sqBankPickFor='new';if(q.bank)window.__sqBankSnap=q.bank;
+  closeM();
+  if(missing.length)alert((ar()?'هذه الأصناف لم تعد موجودة ولم تُنسخ: ':'These products no longer exist and were not copied: ')+missing.join('، '));
+  if(!window.sqFlow.items.length)return alert(ar()?'لا توجد أصناف قابلة للنسخ.':'Nothing to copy.');
+  quoteStageOne(window.sqFlow.meta);
+};
+const pPrev=window.previewDraft;
+window.previewDraft=function(){
+  try{
+    const c=window.sqCopyCtx,d=window.sqDraft;
+    if(c&&d&&!(window.sqFlow&&window.sqFlow.editId)){
+      d.copiedFrom={id:c.id,no:c.no};
+      if(sameClient(d.client,c.client))d.internalNote=noteFor(c.no);else delete d.internalNote;
+    }
+  }catch(x){console.warn(x)}
+  return pPrev.apply(this,arguments);
+};
+const pView=window.viewQ;
+window.viewQ=function(id){
+  const r=pView.apply(this,arguments);
+  try{
+    const q=(db.quotes||[]).find(x=>String(x.id)===String(id)),box=document.querySelector('#modalRoot .box');
+    if(q&&box&&isMgr()){
+      const head=box.querySelector('.head');
+      if(q.copiedFrom&&head&&!box.querySelector('[data-sq-cnote]'))head.insertAdjacentHTML('afterend',window.sqCopyNote(q).replace('<div class="notice"','<div data-sq-cnote="1" class="notice"'));
+      if(!box.querySelector('[data-sq-copy]')){
+        const h=`<button class="btn secondary" data-sq-copy="1" onclick="sqCopyQuote('${String(q.id).replace(/'/g,'')}')">📄 ${ar()?'نسخ':'Copy'}</button>`;
+        const pb=box.querySelector('button[onclick*="printQ"]');
+        if(pb)pb.insertAdjacentHTML('afterend',h);else box.querySelector('.actions')?.insertAdjacentHTML('beforeend',h);
+      }
+    }
+  }catch(x){console.warn(x)}
+  return r;
+};
+
+/* ---------- proforma / final invoice copy ---------- */
+const priceNow=(o,i)=>{
+  const p=db.products.find(x=>x.code===i.code);if(!p)return null;
+  const q=(db.quotes||[]).find(x=>String(x.id)===String(o.quoteId));
+  return window.sqPriceFor(p,(q&&q.model)||'consumer',o.invLocation||o.location);
+};
+const toDoc=(o,egp)=>o.currency==='USD'?egp/(+o.rate||1):egp;
+const r2=n=>Math.round(n*100)/100;
+window.sqOrderCopy=function(id){
+  const x=O(),o=x.findOrder(id);if(!o||!isMgr())return;
+  const fin=o.stage==='final',pk=o.pk||{};
+  const rows=(o.items||[]).map((i,n)=>`<tr><td>${n+1}</td><td>${E(i.name)}${x.sz(i)?`<br><small>${E(x.sz(i))}</small>`:''}</td>
+   <td><input class="input sq-cp-p" data-k="${n}" type="number" inputmode="decimal" min="0" step="any" value="${r2(toDoc(o,+i.unitEGP||0))}" style="min-width:90px"></td>
+   <td><input class="input sq-cp-q" data-k="${n}" type="number" inputmode="decimal" min="0" step="any" value="${fin?(i.fqty!=null?+i.fqty:+i.qty):+i.qty}" style="min-width:70px"></td></tr>`).join('');
+  const no=fin?(o.inv&&o.inv.no):(o.pi&&o.pi.no);
+  modal(`<div class="head"><h2>📄 ${fin?(ar()?'نسخ الفاتورة النهائية':'Copy final invoice'):(ar()?'نسخ الفاتورة المبدئية':'Copy proforma invoice')} ${E(no||'')}</h2><button onclick="closeM()">×</button></div>
+  <div class="field"><label>${ar()?'اسم العميل':'Client name'}</label><input class="input" id="sqCpClient" value="${E(o.client)}"></div>
+  <div class="field"><label>${ar()?'الأسعار':'Prices'}</label>
+   <label style="display:flex;gap:8px;margin:4px 0"><input type="radio" name="sqCpOMode" value="same" checked onchange="sqCpOMode('${o.id}')"> <span>${ar()?'نفس الأسعار':'Same prices'}</span></label>
+   <label style="display:flex;gap:8px;margin:4px 0"><input type="radio" name="sqCpOMode" value="now" onchange="sqCpOMode('${o.id}')"> <span>${ar()?'أسعار اليوم (الدولار كما في الفاتورة)':"Today's prices (same USD rate as the invoice)"}</span></label></div>
+  <div style="overflow:auto"><table class="table"><tr><th>#</th><th>${ar()?'الصنف':'Item'}</th><th>${ar()?'السعر':'Price'} (${o.currency})</th><th>${ar()?'الكمية':'Qty'}</th></tr>${rows}</table></div>
+  ${fin?`<div class="field"><label>${ar()?'تاريخ الفاتورة النهائية':'Final invoice date'}</label><input class="input" id="sqCpDate" type="date" value="${x.today()}"></div>
+   <div class="field"><label>${ar()?'مكان التسليم على الفاتورة':'Delivery location on invoice'}</label><input class="input" id="sqCpLoc" value="${E(o.invLocation||o.location||'')}"></div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
+    <div class="field"><label>${ar()?'عدد الطرود':'Cartons'}</label><input class="input" id="sqCpCt" type="number" inputmode="numeric" value="${pk.cartons||''}"></div>
+    <div class="field"><label>${ar()?'الوزن الصافي (كجم)':'Net (kg)'}</label><input class="input" id="sqCpNw" type="number" inputmode="decimal" value="${pk.net||''}"></div>
+    <div class="field"><label>${ar()?'الوزن القائم (كجم)':'Gross (kg)'}</label><input class="input" id="sqCpGw" type="number" inputmode="decimal" value="${pk.gross||''}"></div></div>`:''}
+  ${window.sqBankSelect('sqCpBank',o.currency,o.bank||{id:''})}
+  <p class="notice">${ar()?'تُحفظ برقم جديد، والمستند الأصلي لا يتغير.':'Saved under a new number; the original is not changed.'}</p>
+  <div class="actions" style="display:flex;gap:8px"><button class="btn" id="sqCpGo" onclick="sqOrderCopySave('${o.id}')">${ar()?'إنشاء النسخة':'Create copy'}</button><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'رجوع':'Back'}</button></div>`);
+};
+window.sqCpOMode=function(id){
+  const x=O(),o=x.findOrder(id);if(!o)return;
+  const mode=(document.querySelector('input[name="sqCpOMode"]:checked')||{}).value;
+  document.querySelectorAll('#modalRoot .sq-cp-p').forEach(el=>{
+    const i=o.items[+el.dataset.k];if(!i)return;
+    const egp=mode==='now'?priceNow(o,i):+i.unitEGP;
+    el.value=r2(toDoc(o,egp==null?+i.unitEGP:egp));
+  });
+};
+window.sqOrderCopySave=async function(id){
+  const x=O(),o=x.findOrder(id);if(!o||!isMgr())return;
+  const fin=o.stage==='final';
+  const ps=[...document.querySelectorAll('#modalRoot .sq-cp-p')].map(e=>x.num(e.value)),qs=[...document.querySelectorAll('#modalRoot .sq-cp-q')].map(e=>x.num(e.value));
+  if(!qs.some(v=>v>0))return alert(ar()?'أدخل كمية واحدة على الأقل.':'Enter at least one quantity.');
+  if(qs.some(v=>v<0)||ps.some(v=>v<0))return alert(ar()?'القيم لا يمكن أن تكون سالبة.':'Values cannot be negative.');
+  const client=(document.getElementById('sqCpClient').value||'').trim();if(!client)return alert(ar()?'أدخل اسم العميل.':'Enter the client name.');
+  let idate='',iloc='',ct=0,nw=0,gw=0;
+  if(fin){idate=document.getElementById('sqCpDate').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(idate))return alert(ar()?'أدخل تاريخ الفاتورة.':'Enter the invoice date.');
+    iloc=(document.getElementById('sqCpLoc').value||'').trim();ct=x.num(document.getElementById('sqCpCt').value);nw=x.num(document.getElementById('sqCpNw').value);gw=x.num(document.getElementById('sqCpGw').value);
+    if(nw&&gw&&gw<nw&&!confirm(ar()?'الوزن القائم أقل من الصافي. هل تريد المتابعة؟':'Gross weight is lower than net weight. Continue?'))return}
+  const btn=document.getElementById('sqCpGo');if(btn)btn.disabled=true;
+  const same=sameClient(client,o.client),now=new Date().toISOString(),by=(window.smartQuoteUserProfile.displayName||window.smartQuoteUserProfile.email||'Manager');
+  const srcNo=fin?(o.inv&&o.inv.no):(o.pi&&o.pi.no);
+  try{
+    const n={id:'o'+Date.now(),quoteId:'',quoteNo:'',client,clientInfo:same?(o.clientInfo||{}):{},lang:o.lang,currency:o.currency,rate:o.rate,
+      company:o.company||'',email:o.email||'',phone:o.phone||'',delivery:o.delivery||'',payment:o.payment||'',location:o.location||'',
+      bank:window.sqBankFromSelect('sqCpBank'),
+      items:o.items.map((i,k)=>{const q=qs[k],it={code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:x.sz(i),notes:i.notes||'',unitEGP:(+ps[k]||0)*(o.currency==='USD'?(+o.rate||1):1),quoteQty:0,qty:q};if(fin)it.fqty=q;return it}),
+      copiedFrom:{id:o.id,no:srcNo||'',kind:fin?'final':'proforma'},createdAt:now,createdByName:by,createdByUid:(window.smartQuoteFirebaseUser||{}).uid||''};
+    if(same)n.internalNote=noteFor(srcNo||'');
+    if(fin){
+      const invno=await x.nextNo('INV','inv');
+      n.stage='final';n.inv={no:invno,date:idate};n.invLocation=iloc;n.pk={no:'PL'+invno.slice(3),date:idate,cartons:ct,net:nw,gross:gw};
+    }else{
+      n.stage='proforma';n.pi={no:await x.nextNo('PI','pi'),date:x.today()};
+    }
+    await window.sqFirestore.collection('orders').doc(n.id).set(JSON.parse(JSON.stringify(n)));
+    x.addLocal(n);closeM();render(page);window.sqOrderView(n.id,fin?'inv':'pi');
+  }catch(err){if(btn)btn.disabled=false;alert((ar()?'تعذر إنشاء النسخة: ':'Copy failed: ')+(err.message||err))}
 };
 })();
 </script>
