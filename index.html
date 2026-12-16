@@ -1853,6 +1853,38 @@ window.previewDraft=function(){
   return pPrev.apply(this,arguments);
 };
 
+/* ---- old quotes: set / change the bank account on a saved quotation (manager only; prices are not touched) ---- */
+window.sqQuoteBank=function(id){
+  const q=(db.quotes||[]).find(x=>String(x.id)===String(id));if(!q||!isMgr())return;
+  modal(`<div class="head"><h2>🏦 ${ar()?'الحساب البنكي للعرض':'Bank account for this quotation'} ${E(q.no||'')}</h2><button onclick="closeM()">×</button></div>
+  <p class="notice">${ar()?'لا يغيّر الأسعار ولا أي بند في العرض، فقط يضيف بيانات البنك لمستند العرض.':'Prices and items are not changed; only the bank details on the document.'}</p>
+  ${window.sqBankSelect('sqQBankOld',q.currency,q.bank||{id:''})}
+  <div class="actions" style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="sqQuoteBankSave('${String(q.id).replace(/'/g,'')}')">${ar()?'حفظ':'Save'}</button><button class="btn secondary" onclick="closeM();viewQ('${String(q.id).replace(/'/g,'')}')">${ar()?'رجوع':'Back'}</button></div>`);
+};
+window.sqQuoteBankSave=async function(id){
+  const q=(db.quotes||[]).find(x=>String(x.id)===String(id));if(!q||!isMgr())return;
+  const bank=window.sqBankFromSelect('sqQBankOld');
+  try{
+    if(!window.sqFirestore)throw new Error('Firestore is not ready.');
+    await window.sqFirestore.collection('quotes').doc(String(q.id)).update({bank:bank?JSON.parse(JSON.stringify(bank)):null});
+    q.bank=bank;try{save()}catch(x){}
+  }catch(x){alert((ar()?'تعذر الحفظ: ':'Save failed: ')+(x.message||x));return}
+  closeM();viewQ(q.id);
+};
+const pViewB=window.viewQ;
+window.viewQ=function(id){
+  const r=pViewB.apply(this,arguments);
+  try{
+    const q=(db.quotes||[]).find(x=>String(x.id)===String(id)),box=document.querySelector('#modalRoot .box');
+    if(q&&box&&isMgr()&&!box.querySelector('[data-sq-bank]')){
+      const h=`<button class="btn secondary" data-sq-bank="1" onclick="sqQuoteBank('${String(q.id).replace(/'/g,'')}')">🏦 ${q.bank?(ar()?'تغيير الحساب البنكي':'Change bank account'):(ar()?'إضافة حساب بنكي':'Add bank account')}</button>`;
+      const pb=box.querySelector('button[onclick*="printQ"]');
+      if(pb)pb.insertAdjacentHTML('afterend',h);else box.querySelector('.actions')?.insertAdjacentHTML('beforeend',h);
+    }
+  }catch(x){console.warn(x)}
+  return r;
+};
+
 /* ---- settings page: manage the accounts (manager only) ---- */
 let work=null;
 const blank=()=>({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:'',currency:'EGP',details:''});
