@@ -564,7 +564,7 @@ const COLS={
   products:{key:x=>x.code,sort:cmp(x=>x.code,true),write:()=>isManager()||window.sqCan('productsAccess')},
   groups:{key:x=>x.name,sort:cmp(x=>x.name),write:()=>isManager()||window.sqCan('productsAccess')}
 };
-const SETTINGS_KEYS=['company','email','phone','crNo','taxNo','rate','delivery','valid','payment','location','quoteOptions'];
+const SETTINGS_KEYS=['company','email','phone','crNo','taxNo','banks','rate','delivery','valid','payment','location','quoteOptions'];
 const synced={clients:new Map(),products:new Map(),groups:new Map()};
 let localSeed=null,seeded=[],syncedSettings='',unsubs=[],suspended=true,timer=null,busy=false,again=false,alerted=false,loadErr=false,pushErr=false,lastState='ok';
 const idOf=k=>encodeURIComponent(String(k)).replace(/\./g,'%2E').replace(/^__/,'%5F%5F');
@@ -1142,6 +1142,7 @@ const css=`
 .sqd table.items td.t{font-weight:bold;white-space:nowrap}
 .sqd .sum{display:flex;justify-content:flex-end;align-items:stretch;gap:10px;flex-wrap:wrap;margin-top:16px}
 .sqd .pcs{border:1px solid #cfd8e3;border-radius:10px;padding:8px 16px;background:#f4f7fb;display:flex;gap:12px;align-items:baseline;font-size:17px}.sqd .pcs small{font-size:13px;color:#5c6b7a}.sqd .pcs b{font-size:20px}
+.sqd .bank{margin-top:14px;border:1px solid #cfd8e3;border-radius:8px;padding:9px 13px;background:#fbfcfe;font-size:13.5px}.sqd .bank small{display:block;color:#738197;font-size:12px;margin-bottom:3px}.sqd .bank b{font-size:14.5px}.sqd .bank .bd{white-space:pre-line;unicode-bidi:plaintext;margin-top:3px;line-height:1.7}.sqd .hd .co .reg{font-size:12.5px;color:#5c6b7a;margin-top:2px}
 .sqd .wt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.sqd .wt div{border:1px solid #cfd8e3;border-radius:8px;padding:8px 11px;background:#fff;font-weight:bold}.sqd .wt small{display:block;color:#738197;font-size:12px;font-weight:normal}
 .sqd .tot{background:#138b82;color:#fff;border-radius:10px;padding:10px 20px;font-size:21px;font-weight:bold;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
 .sqd .tot small{font-size:13px;font-weight:normal;opacity:.9}
@@ -1197,6 +1198,7 @@ window.sqQuoteHTML=function(q,o){
 <div class="sum"><div class="pcs"><small>${L.pieces}</small><b>${items.reduce((s,i)=>s+(+i.qty||0),0).toLocaleString('en-US',{maximumFractionDigits:3})}</b></div><div class="tot"><small>${L.total}</small><span>${money(q.total,q.currency)}</span></div></div>
 <div class="words">${e(amountWords(q.total,ar,q.currency))}</div>
 ${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
+${window.sqBankHTML?window.sqBankHTML(q.bank,ar):''}
 ${o.print?`<div class="sign"><div>${L.by}: <b>${e(q.createdByName||q.createdByEmail||'—')}</b></div>${q.reviewedByName?`<div>${L.appr}: <b>${e(q.reviewedByName)}</b></div>`:''}</div>`:''}
 </div>`;
 };
@@ -1446,6 +1448,7 @@ ${priced?`<div class="sum"><div class="pcs"><small>${L.pieces}</small><b>${fmt(d
 <div class="words">${e(amountWords(d.total,A,d.currency))}</div>`:''}
 ${k==='pi'?'':wts}
 ${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
+${k!=='pl'&&window.sqBankHTML?window.sqBankHTML(d.bank,A):''}
 ${o.print?`<div class="sign"><div>${L.by}: <b>${e(d.createdByName||'—')}</b></div></div>`:''}
 </div>`;
 };
@@ -1510,6 +1513,7 @@ window.sqOrderForm=function(kind,id){
   modal(`<div class="head"><h2>${title}</h2><button onclick="closeM()">×</button></div>
   <p><b>${e(base.client)}</b> · ${e(base.no||base.quoteNo||'')}</p>${intNote(base)}
   <div style="overflow:auto"><table class="table"><tr><th>#</th><th>${ar()?'الصنف':'Item'}</th><th>${refTitle}</th><th>${ar()?'الكمية المطلوبة':'Order qty'}</th></tr>${formRows(src,cur)}</table></div>
+  ${window.sqBankSelect?window.sqBankSelect('sqOrdBank',base.currency,(o&&o.bank)||(q&&q.bank)||null):''}
   <div class="notice" style="margin:8px 0">${ar()?'اكتب 0 لحذف بند من الفاتورة.':'Enter 0 to leave a line out.'} · <b>${ar()?'إجمالي عدد القطع':'Total pieces'}: <span id="sqOrdPieces">${fmt(cur.reduce((a,b)=>a+b,0))}</span></b></div>
   ${wt?`<div class="field"><label>${ar()?'تاريخ الفاتورة النهائية (وبيان التعبئة)':'Final invoice date (also used for the packing list)'}</label><input class="input" id="sqInvDate" type="date" value="${(o&&o.inv&&o.inv.date)||today()}"></div>
   <div class="field"><label>${ar()?'مكان التسليم على الفاتورة النهائية وبيان التعبئة (للميناء فقط — لا يغيّر الأسعار)':'Delivery location on the final invoice & packing list (port requirement only — prices unchanged)'}</label><input class="input" id="sqInvLoc" value="${e((o&&o.invLocation!=null&&o.invLocation!=='')?o.invLocation:(o&&o.location)||'')}"></div>
@@ -1538,7 +1542,7 @@ window.sqOrderSave=async function(){
       const o={id:'o'+Date.now(),quoteId:String(q.id),quoteNo:q.no,client:q.client,clientInfo:q.clientInfo||{},lang:q.lang||'ar',currency:q.currency,rate,
         company:q.company||'',email:q.email||'',phone:q.phone||'',delivery:q.delivery||'',payment:q.payment||'',location:q.location||'',
         items:(q.items||[]).map((i,n)=>({code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:sz(i),notes:i.notes||'',unitEGP:+i.unitEGP||0,quoteQty:+i.qty||0,qty:qs[n]})),
-        stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
+        bank:(window.sqBankFromSelect?window.sqBankFromSelect('sqOrdBank'):(q.bank||null)),stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
       await fs.collection('orders').doc(o.id).set(JSON.parse(JSON.stringify(o)));
       if(!findOrder(o.id))orders.unshift(o);
       closeM();render(page);window.sqOrderView(o.id,'pi');
@@ -1546,6 +1550,7 @@ window.sqOrderSave=async function(){
       const o=findOrder(form.id),final=form.kind==='final'||o.stage==='final';
       const items=o.items.map((i,n)=>final?{...i,fqty:qs[n]}:{...i,qty:qs[n]});
       let patch={items,updatedAt:now};
+      if(window.sqBankFromSelect&&document.getElementById('sqOrdBank'))patch.bank=window.sqBankFromSelect('sqOrdBank');
       if(form.kind==='final'){
         const invno=await nextNo('INV','inv'),pl='PL'+invno.slice(3);
         patch={...patch,stage:'final',inv:{no:invno,date:idate},invLocation:iloc,pk:{no:pl,date:idate,cartons:ct,net:nw,gross:gw}};
@@ -1786,5 +1791,101 @@ window.viewQ=function(id){const r=pView.apply(this,arguments);try{afterHead(prof
 const pPrev=window.previewDraft;
 window.previewDraft=function(){const r=pPrev.apply(this,arguments);try{afterHead(profitBox(window.sqDraft))}catch(x){}return r};
 window.sqProfitTest=()=>({costs});
+})();
+</script>
+<script>
+/* v3.25 bank accounts (settings) -> chosen per quotation / proforma / final invoice, filtered by currency */
+(function(){
+const ar=()=>lang==='ar';
+const isMgr=()=>{const p=window.smartQuoteUserProfile;return !!(p&&p.role==='manager'&&p.active===true)};
+const E=s=>esc(s);
+const banksOf=cur=>(db.banks||[]).filter(b=>b&&String(b.details||b.name||'').trim()&&(b.currency||'EGP')===(cur==='USD'?'USD':'EGP'));
+window.sqBanks=banksOf;
+const snap=b=>b?{id:b.id,name:b.name||'',currency:b.currency||'EGP',details:b.details||''}:null;
+
+/* ---- document block ---- */
+window.sqBankHTML=function(b,A){
+  if(!b||!String(b.details||b.name||'').trim())return '';
+  return `<div class="bank"><small>${A?'بيانات الحساب البنكي':'Bank details'}</small>${b.name?`<b>${E(b.name)}</b>`:''}<div class="bd">${E(b.details||'')}</div></div>`;
+};
+/* ---- select (used by quote stage two and invoice forms) ---- */
+window.sqBankSelect=function(id,cur,selected,track){
+  const list=banksOf(cur);
+  if(!list.length)return `<div class="notice" style="margin:8px 0">🏦 ${ar()?'لا توجد حسابات بنكية بهذه العملة. أضفها من الإعدادات.':'No bank accounts in this currency. Add them in Settings.'}</div>`;
+  let sel=selected&&list.find(b=>b.id===selected.id)?selected.id:(selected===null||selected===undefined?list[0].id:'');
+  let extra='';
+  if(selected&&selected.id&&!list.find(b=>b.id===selected.id)){
+    if(String(selected.details||selected.name||'').trim()&&!(db.banks||[]).some(b=>b.id===selected.id)&&(selected.currency||'EGP')===(cur==='USD'?'USD':'EGP')){window.__sqBankSnap=selected;sel='__snap';extra=`<option value="__snap" selected>${E(selected.name||'')} (${ar()?'محفوظ سابقاً':'saved earlier'})</option>`}
+    else sel=list[0].id;
+  }
+  return `<div class="field" style="margin:8px 0"><label>🏦 ${ar()?'الحساب البنكي (يظهر على المستند)':'Bank account (shown on the document)'}</label><select class="input" id="${id}" ${track?`onchange="window.sqBankPick=this.value;window.sqBankPickFor=(window.sqFlow&&window.sqFlow.editId)||'new'"`:''}><option value="">${ar()?'— بدون —':'— None —'}</option>${extra}${list.map(b=>`<option value="${E(b.id)}"${b.id===sel?' selected':''}>${E(b.name||(b.details||'').split('\n')[0])} (${b.currency==='USD'?'USD':'EGP'})</option>`).join('')}</select></div>`;
+};
+window.sqBankFromSelect=function(id){const el=document.getElementById(id);if(!el||!el.value)return null;if(el.value==='__snap')return window.__sqBankSnap||null;const b=(db.banks||[]).find(x=>x.id===el.value);return snap(b)};
+
+/* ---- quote flow: pick a bank on step 2; stored (frozen) on the quote ---- */
+const pS1=window.quoteStageOne;
+window.quoteStageOne=function(data){if(arguments.length===0){window.sqBankPick=undefined;window.sqBankPickFor=undefined}return pS1.apply(this,arguments)};
+const pS2=window.quoteStageTwo;
+window.quoteStageTwo=function(){
+  const r=pS2.apply(this,arguments);
+  try{
+    const fl=window.sqFlow,host=document.getElementById('qitems');
+    if(fl&&fl.meta&&host&&!document.getElementById('sqBankBox')){
+      const cur=fl.meta.currency;
+      const key=fl.editId||'new';let selected;
+      if(window.sqBankPick!==undefined&&window.sqBankPickFor===key)selected={id:window.sqBankPick};
+      else if(fl.editId){const q=(db.quotes||[]).find(x=>x.id===fl.editId);selected=q&&q.bank?q.bank:(q?{id:''}:undefined)}
+      host.insertAdjacentHTML('afterend',`<div id="sqBankBox">${window.sqBankSelect('sqQBank',cur,selected,true)}</div>`);
+      const el=document.getElementById('sqQBank');if(el){window.sqBankPick=el.value;window.sqBankPickFor=key}
+    }
+  }catch(x){console.warn('bank select',x)}
+  return r;
+};
+const pPrev=window.previewDraft;
+window.previewDraft=function(){
+  try{
+    const el=document.getElementById('sqQBank');
+    if(window.sqDraft){
+      if(el)window.sqDraft.bank=window.sqBankFromSelect('sqQBank');
+      else if(window.sqBankPick!==undefined&&window.sqBankPickFor===((window.sqFlow&&window.sqFlow.editId)||'new')){const b=(db.banks||[]).find(x=>x.id===window.sqBankPick);window.sqDraft.bank=snap(b)}
+    }
+  }catch(x){console.warn(x)}
+  return pPrev.apply(this,arguments);
+};
+
+/* ---- settings page: manage the accounts (manager only) ---- */
+let work=null;
+const blank=()=>({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:'',currency:'EGP',details:''});
+function panel(){
+  const rows=work.map((b,i)=>`<div class="card" style="margin:8px 0;padding:10px;border:1px solid #d6dde6;border-radius:10px">
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px"><div class="field"><label>${ar()?'اسم البنك':'Bank name'}</label><input class="input" value="${E(b.name)}" oninput="sqBkSet(${i},'name',this.value)"></div>
+    <div class="field"><label>${ar()?'العملة':'Currency'}</label><select class="input" onchange="sqBkSet(${i},'currency',this.value)"><option value="EGP"${b.currency!=='USD'?' selected':''}>${ar()?'جنيه (EGP)':'EGP'}</option><option value="USD"${b.currency==='USD'?' selected':''}>${ar()?'دولار (USD)':'USD'}</option></select></div></div>
+    <div class="field"><label>${ar()?'بيانات الحساب (اسم الحساب، الرقم، IBAN، SWIFT، الفرع…)':'Account details (name, number, IBAN, SWIFT, branch…)'}</label><textarea class="input" rows="5" style="direction:ltr;text-align:left" oninput="sqBkSet(${i},'details',this.value)">${E(b.details)}</textarea></div>
+    <button class="btn danger" onclick="sqBkDel(${i})">${ar()?'حذف هذا الحساب':'Delete account'}</button></div>`).join('');
+  return `<div class="panel" id="sqBanksPanel"><h2>🏦 ${ar()?'الحسابات البنكية':'Bank accounts'}</h2>
+  <p class="notice">${ar()?'تظهر على عرض السعر والفاتورة المبدئية والنهائية حسب عملة المستند. تختار الحساب عند إنشاء العرض.':'Shown on quotations and proforma / final invoices according to the document currency. You choose the account when creating the quote.'}</p>
+  ${rows||`<div class="empty">${ar()?'لا توجد حسابات بعد.':'No accounts yet.'}</div>`}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn secondary" onclick="sqBkAdd()">+ ${ar()?'إضافة حساب':'Add account'}</button><button class="btn" onclick="sqBkSave()">${ar()?'حفظ الحسابات':'Save accounts'}</button></div></div>`;
+}
+function redraw(){const el=document.getElementById('sqBanksPanel');if(el)el.outerHTML=panel()}
+window.sqBkSet=(i,k,v)=>{if(work&&work[i])work[i][k]=v};
+window.sqBkAdd=()=>{work.push(blank());redraw()};
+window.sqBkDel=i=>{if(!confirm(ar()?'حذف هذا الحساب؟ (العروض المحفوظة لا تتأثر)':'Delete this account? (saved documents are not affected)'))return;work.splice(i,1);redraw()};
+window.sqBkSave=function(){
+  if(!isMgr())return alert(ar()?'هذه العملية للمدير فقط.':'Managers only.');
+  const clean=work.map(b=>({id:b.id,name:String(b.name||'').trim(),currency:b.currency==='USD'?'USD':'EGP',details:String(b.details||'').trim()})).filter(b=>b.name||b.details);
+  db.banks=clean;save();work=clean.map(b=>({...b}));redraw();alert(ar()?'تم حفظ الحسابات البنكية.':'Bank accounts saved.');
+};
+const pRender=window.render;
+window.render=function(p){
+  const r=pRender.apply(this,arguments);
+  try{
+    if((p||'dashboard')==='settings'&&isMgr()){
+      const c=document.getElementById('content');
+      if(c&&!document.getElementById('sqBanksPanel')){work=(db.banks||[]).map(b=>({...b}));c.insertAdjacentHTML('beforeend',panel())}
+    }
+  }catch(x){console.warn(x)}
+  return r;
+};
 })();
 </script>
