@@ -217,9 +217,9 @@ function addPicked(){let code=qpick.value,p=db.products.find(x=>x.code===code);i
 function quoteFlowChanged(){window.sqFlow.items=[...qitems.querySelectorAll('.quote-row')].map(r=>{let old=window.sqFlow.items.find(x=>x.code===r.dataset.code)||{},qty=num(r.querySelector('.qqty').value)||1;return {...old,qty,notes:r.querySelector('.qnote').value}});calcFlowTotal()}
 function calcFlowTotal(){let m=window.sqFlow?.meta;if(!m)return;let total=0;document.querySelectorAll('#qitems .quote-row').forEach(r=>{let it=window.sqFlow.items.find(x=>x.code===r.dataset.code);if(!it)return;let unit=m.currency==='USD'?(num(it.unitEGP)||0)/(num(m.rate)||1):(num(it.unitEGP)||0),line=unit*(num(r.querySelector('.qqty').value)||1);total+=line;let u=r.querySelector('.qunit');if(u)u.textContent=money(unit,m.currency);r.querySelector('.qline').textContent=money(line,m.currency)});if(qtotal)qtotal.textContent=T('total')+': '+money(total,m.currency)}
 function quoteFlowPreview(){quoteFlowChanged();let m=window.sqFlow.meta;if(!window.sqFlow.items.length)return alert('Add at least one item.');let items=window.sqFlow.items.map(it=>{let p=db.products.find(x=>x.code===it.code),qty=num(it.qty)||1,price=getprice(p,m.model);return {code:p.code,size:it.measure||it.size||it.measurement||(p.measurements||[]).join(', '),measure:it.measure||it.size||it.measurement||(p.measurements||[]).join(', '),name:m.lang==='ar'?(p.nameAr||p.name):p.name,contents:m.lang==='ar'?(p.contentsAr||p.contents):p.contents,specs:m.lang==='ar'?(p.specsAr||p.specs):p.specs,notes:it.notes||'',qty,unitEGP:price,lineEGP:price*qty,exwF:(window.sqExwApplies&&window.sqExwApplies(p,m.location))?+p.exw:1}}),egp=items.reduce((s,x)=>s+x.lineEGP,0),q={...(window.sqFlow.editId?db.quotes.find(x=>x.id===window.sqFlow.editId):{}),id:window.sqFlow.editId||String(Date.now()),no:window.sqFlow.editId?db.quotes.find(x=>x.id===window.sqFlow.editId).no:'QT-'+new Date().getFullYear()+'-'+String(db.quotes.length+1).padStart(3,'0'),client:m.client,clientInfo:m.clientInfo,model:m.model,currency:m.currency,rate:m.rate,items,total:m.currency==='USD'?egp/m.rate:egp,delivery:m.delivery,valid:m.valid,payment:m.payment,location:m.location,company:db.company,email:db.email,phone:db.phone,lang:m.lang,date:window.sqFlow.editId?db.quotes.find(x=>x.id===window.sqFlow.editId).date:new Date().toISOString().slice(0,10),editedByAdmin:!!window.sqFlow.editId,editLabel:'Edited by Admin',createdByUid:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.createdByUid||''):(window.smartQuoteFirebaseUser?.uid||''),createdByEmail:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.createdByEmail||''):(window.smartQuoteFirebaseUser?.email||''),createdByName:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.createdByName||''):( (db.users||[]).find(u=>u.uid===window.smartQuoteFirebaseUser?.uid||u.email===window.smartQuoteFirebaseUser?.email)?.name||window.smartQuoteFirebaseUser?.email||'Unknown'),snapshotAt:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.snapshotAt||new Date().toISOString()):new Date().toISOString()};window.sqDraft=q;previewDraft()}
-function returnDraft(){let q=window.sqDraft;window.sqFlow={editId:q.editedByAdmin?q.id:null,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
+function returnDraft(){let q=window.sqDraft;window.sqFlow={editId:q.editedByAdmin?q.id:null,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
 async function saveDraftFinal(){let q=window.sqDraft,authUser=window.smartQuoteFirebaseUser||{},creator=(db.users||[]).find(u=>u.uid===authUser.uid||u.email===authUser.email);if(!q.createdByUid){q.createdByUid=authUser.uid||'';q.createdByEmail=authUser.email||'';q.createdByName=creator?.name||authUser.email||'Unknown';q.snapshotAt=new Date().toISOString()}if(!q.ownerUid)q.ownerUid=q.createdByUid;if(!authUser.uid||!window.sqFirestore||!window.smartQuoteUserProfile)return alert('Cloud session is not ready. Please sign in again.');const isManager=window.smartQuoteUserProfile.role==='manager';if(q.editedByAdmin){let ix=db.quotes.findIndex(x=>x.id===q.id);if(ix>=0){q.status=isManager?'approved':'pending';q.approvalNote='';if(isManager){q.approvedAt=new Date().toISOString();q.reviewedByUid=authUser.uid;q.reviewedByName=window.smartQuoteUserProfile.displayName||authUser.email;q.reviewedAt=q.approvedAt;}db.quotes[ix]=q}}else{q.status=isManager?'approved':'pending';q.approvalNote='';if(isManager){q.approvedAt=new Date().toISOString();q.reviewedByUid=authUser.uid;q.reviewedByName=window.smartQuoteUserProfile.displayName||authUser.email;q.reviewedAt=q.approvedAt;}if(q.newClient&&!db.clients.some(x=>x.name===q.client))db.clients.push(q.newClient);else if(!db.clients.some(x=>x.name===q.client))db.clients.push({name:q.client,...(q.clientInfo||{})});db.quotes.push(q)}try{const cloudQuote=JSON.parse(JSON.stringify(q));await window.sqFirestore.collection('quotes').doc(String(q.id)).set(cloudQuote);}catch(err){return alert('Cloud save failed: '+(err.message||err)+'. The quote was not saved locally; please correct the issue and try again.');}save();closeM();modal(`<h2>${q.status==='pending'?(q.lang==='ar'?'تم حفظ عرض السعر — بانتظار الاعتماد':'Quotation saved — awaiting approval'):(q.lang==='ar'?'تم حفظ واعتماد عرض السعر':'Quotation saved and approved')}</h2><p>${q.status==='pending'?(q.lang==='ar'?'سيظهر في لوحة انتظار الموافقة.':'It will appear in the pending-approval dashboard.'):(q.lang==='ar'?'يمكنك العثور عليه في صفحة عروض الأسعار.':'Find it in the Quotations page.')}</p><button class="btn secondary" onclick="closeM();render(q.status==='pending'?'dashboard':'quotes')">${q.status==='pending'?'Dashboard':'Quotes list'}</button>` )}
-function adminEditQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return;window.sqFlow={editId:id,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
+function adminEditQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return;window.sqFlow={editId:id,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
 /* Admin-managed dropdown option editor */
 function renderSettingsOptions(){ensureQuoteOptions();return `<div class="panel"><h3>Quotation dropdown options (Admin)</h3><p>Add one option per line. Users can select these values but cannot type custom terms.</p>${['payment','delivery','location','valid'].map(k=>`<div class="field"><label>${T(k)}</label><textarea class="input" id="opts_${k}" rows="3">${esc(db.quoteOptions[k].join('\n'))}</textarea></div>`).join('')}<button class="btn" onclick="saveQuoteOptions()">Save options</button></div>`}
 let _sqRenderSettings=render;render=function(p='dashboard'){_sqRenderSettings(p);if(p==='settings'){let c=document.getElementById('content');c.insertAdjacentHTML('beforeend',`<div class="panel"><h2>Company logo</h2>${db.logo?`<div style="margin:12px 0"><img src="${db.logo}" alt="Company logo" style="max-width:220px;max-height:100px;object-fit:contain"></div>`:''}<label class="btn secondary" for="logoFile">Upload logo (JPEG / PNG / WebP)</label><input id="logoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="saveLogo(this)"></div>`);c.insertAdjacentHTML('beforeend',renderSettingsOptions())}};
@@ -1189,7 +1189,7 @@ window.sqQuoteHTML=function(q,o){
   const valid=String(q.valid||'').trim(),validTxt=/^\d+$/.test(valid)?valid+' '+L.days:valid;
   const cl=[ci.country&&`${L.country}: ${e(ci.country)}`,ci.contact&&`${L.contact}: ${e(ci.contact)}`,ci.email&&`${L.email}: ${e(ci.email)}`,ci.phone&&`${L.phone}: ${e(ci.phone)}`].filter(Boolean).join(' · ');
   const co=q.company||db.company||'',em=q.email||db.email||'',ph=q.phone||db.phone||'';
-  const terms=[[L.delivery,q.delivery],[L.valid,validTxt+(until?` (${L.until} ${until})`:'')],[L.payment,q.payment],[L.location,q.location]].filter(t=>String(t[1]||'').trim());
+  const terms=[[L.delivery,q.delivery],[L.valid,validTxt+(until?` (${L.until} ${until})`:'')],[L.payment,q.payment],[ar?'الأسعار':'Prices',q.vat==='incl'?(ar?'شاملة ضريبة القيمة المضافة':'Inclusive of VAT'):q.vat==='excl'?(ar?'غير شاملة ضريبة القيمة المضافة وغير شاملة أي خصومات أو ضرائب من نوع آخر':'Exclusive of VAT and of any discounts or other taxes'):''],[L.location,q.location]].filter(t=>String(t[1]||'').trim());
   return `<div class="sqd${o.pdf?' pdf':''}" ${ar?'dir="rtl"':''}>
 <div class="hd"><div>${db.logo?`<img src="${e(db.logo)}" alt="">`:''}</div><div class="co"><h2>${e(co)}</h2><div>${e(em)}${em&&ph?' · ':''}${e(ph)}</div>${window.sqRegLine?window.sqRegLine(ar):''}</div></div>
 <div class="ttl"><h1>${L.quotation}</h1><div class="meta"><span>${L.no}: <b>${e(q.no||'')}</b></span><span>${L.date}: <b>${e(q.date||'')}</b></span>${until?`<span>${L.until}: <b>${e(until)}</b></span>`:''}</div></div>
@@ -1434,7 +1434,7 @@ window.sqOrderHTML=function(d,o){
   ].filter(c=>c.show!==false);
   const cl=[ci.country&&`${L.country}: ${e(ci.country)}`,ci.contact&&`${L.contact}: ${e(ci.contact)}`,ci.email&&`${L.email}: ${e(ci.email)}`,ci.phone&&`${L.phone}: ${e(ci.phone)}`].filter(Boolean).join(' · ');
   const co=d.company||db.company||'',em=d.email||db.email||'',ph=d.phone||db.phone||'';
-  const terms=priced?[[L.delivery,d.delivery],[L.payment,d.payment],[L.location,d.location]].filter(t=>String(t[1]||'').trim()):[[L.location,d.location]].filter(t=>String(t[1]||'').trim());
+  const terms=priced?[[L.delivery,d.delivery],[L.payment,d.payment],[A?'الأسعار':'Prices',d.vat==='incl'?(A?'شاملة ضريبة القيمة المضافة':'Inclusive of VAT'):d.vat==='excl'?(A?'غير شاملة ضريبة القيمة المضافة وغير شاملة أي خصومات أو ضرائب من نوع آخر':'Exclusive of VAT and of any discounts or other taxes'):''],[L.location,d.location]].filter(t=>String(t[1]||'').trim()):[[L.location,d.location]].filter(t=>String(t[1]||'').trim());
   const dash=v=>v?fmt(v)+' '+L.kg:'—';
   const wts=`<div class="wt"><div><small>${L.pieces}</small>${fmt(d.pieces)}</div><div><small>${L.cartons}</small>${pk.cartons?fmt(pk.cartons):'—'}</div><div><small>${L.net}</small>${dash(pk.net)}</div><div><small>${L.gross}</small>${dash(pk.gross)}</div></div>`;
   const refs=[];
@@ -1515,6 +1515,7 @@ window.sqOrderForm=function(kind,id){
   <p><b>${e(base.client)}</b> · ${e(base.no||base.quoteNo||'')}</p>${intNote(base)}
   <div style="overflow:auto"><table class="table"><tr><th>#</th><th>${ar()?'الصنف':'Item'}</th><th>${refTitle}</th><th>${ar()?'الكمية المطلوبة':'Order qty'}</th></tr>${formRows(src,cur)}</table></div>
   ${window.sqBankSelect?window.sqBankSelect('sqOrdBank',base.currency,(o&&o.bank)||(q&&q.bank)||null):''}
+  ${window.sqVatField?window.sqVatField('sqOrdVat',base.vat||''):''}
   <div class="notice" style="margin:8px 0">${ar()?'اكتب 0 لحذف بند من الفاتورة.':'Enter 0 to leave a line out.'} · <b>${ar()?'إجمالي عدد القطع':'Total pieces'}: <span id="sqOrdPieces">${fmt(cur.reduce((a,b)=>a+b,0))}</span></b></div>
   ${wt?`<div class="field"><label>${ar()?'تاريخ الفاتورة النهائية (وبيان التعبئة)':'Final invoice date (also used for the packing list)'}</label><input class="input" id="sqInvDate" type="date" value="${(o&&o.inv&&o.inv.date)||today()}"></div>
   <div class="field"><label>${ar()?'مكان التسليم على الفاتورة النهائية وبيان التعبئة (للميناء فقط — لا يغيّر الأسعار)':'Delivery location on the final invoice & packing list (port requirement only — prices unchanged)'}</label><input class="input" id="sqInvLoc" value="${e((o&&o.invLocation!=null&&o.invLocation!=='')?o.invLocation:(o&&o.location)||'')}"></div>
@@ -1541,9 +1542,9 @@ window.sqOrderSave=async function(){
       const q=findQuote(form.id),pino=await nextNo('PI','pi');
       const rate=q.currency==='USD'?(+q.rate||+db.rate):(+q.rate||+db.rate||1);
       const o={id:'o'+Date.now(),quoteId:String(q.id),quoteNo:q.no,client:q.client,clientInfo:q.clientInfo||{},lang:q.lang||'ar',currency:q.currency,rate,
-        company:q.company||'',email:q.email||'',phone:q.phone||'',delivery:q.delivery||'',payment:q.payment||'',location:q.location||'',
+        company:q.company||'',email:q.email||'',phone:q.phone||'',delivery:q.delivery||'',payment:q.payment||'',vat:q.vat||'',location:q.location||'',
         items:(q.items||[]).map((i,n)=>({code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:sz(i),notes:i.notes||'',unitEGP:+i.unitEGP||0,quoteQty:+i.qty||0,qty:qs[n]})),
-        bank:(window.sqBankFromSelect?window.sqBankFromSelect('sqOrdBank'):(q.bank||null)),stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
+        vat:(document.getElementById('sqOrdVat')?document.getElementById('sqOrdVat').value:(q.vat||'')),bank:(window.sqBankFromSelect?window.sqBankFromSelect('sqOrdBank'):(q.bank||null)),stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
       await fs.collection('orders').doc(o.id).set(JSON.parse(JSON.stringify(o)));
       if(!findOrder(o.id))orders.unshift(o);
       closeM();render(page);window.sqOrderView(o.id,'pi');
@@ -1552,6 +1553,7 @@ window.sqOrderSave=async function(){
       const items=o.items.map((i,n)=>final?{...i,fqty:qs[n]}:{...i,qty:qs[n]});
       let patch={items,updatedAt:now};
       if(window.sqBankFromSelect&&document.getElementById('sqOrdBank'))patch.bank=window.sqBankFromSelect('sqOrdBank');
+      if(document.getElementById('sqOrdVat'))patch.vat=document.getElementById('sqOrdVat').value;
       if(form.kind==='final'){
         const invno=await nextNo('INV','inv'),pl='PL'+invno.slice(3);
         patch={...patch,stage:'final',inv:{no:invno,date:idate},invLocation:iloc,pk:{no:pl,date:idate,cartons:ct,net:nw,gross:gw}};
@@ -1746,6 +1748,7 @@ function startCosts(){
   },err=>console.warn('costs listener failed',err));
 }
 function stopCosts(){if(unsub){try{unsub()}catch(x){}unsub=null}costs={}}
+window.sqCostOf=code=>costs[String(code)]||null;
 const pLogin=window.sqOnLogin;
 window.sqOnLogin=async function(){const r=await (pLogin&&pLogin.apply(this,arguments));try{startCosts()}catch(x){console.warn(x)}return r};
 const pLogout=window.sqOnLogout;
@@ -1771,7 +1774,13 @@ function totalOf(items,priceOf,exwOf,qtyOf){
 /* --- quote builder rows --- */
 const flowPrice=(it,m)=>{if(it.ov&&it.ov.priceEGP!=null)return +it.ov.priceEGP;const p=db.products.find(x=>x.code===it.code);return p?getprice(p,m.model):(+it.unitEGP||0)};
 const flowExw=(it,m)=>{const p=db.products.find(x=>x.code===it.code);return (window.sqExwApplies&&window.sqExwApplies(p,m.location))?+p.exw:1};
-function rowLabel(it){const fl=window.sqFlow,m=fl.meta;return lbl(lineCalc(it.code,flowPrice(it,m),flowExw(it,m)))}
+function exwBadge(it){
+  const m=window.sqFlow&&window.sqFlow.meta;if(!m||!window.sqIsExw||!window.sqIsExw(m.location))return '';
+  const p=db.products.find(x=>x.code===it.code);
+  if(window.sqExwApplies(p,m.location))return ` · <span style="color:#0f766e">EX WORK ✓ ${ar()?'خُصم النقل':'transport removed'} (−${fmt((1-(+p.exw))*100)}%)</span>`;
+  return ` · <span style="color:#b45309">⚠ EX WORK: ${ar()?'لا توجد بيانات نقل لهذا الصنف — السعر كامل':'no transport data for this item — full price'}</span>`;
+}
+function rowLabel(it){const fl=window.sqFlow,m=fl.meta;return lbl(lineCalc(it.code,flowPrice(it,m),flowExw(it,m)))+exwBadge(it)}
 function refreshRows(){
   try{
     if(!isMgr()||!window.sqFlow||!window.sqFlow.meta)return;
@@ -1780,7 +1789,8 @@ function refreshRows(){
     const t=totalOf(fl.items,it=>flowPrice(it,m),it=>flowExw(it,m),it=>+it.qty||1);
     let tb=document.getElementById('sqPrTot');
     if(!tb){const host=document.getElementById('qitems');if(!host)return;host.insertAdjacentHTML('afterend','<div id="sqPrTot" class="notice" style="margin:8px 0;border:1px dashed #7a8aa0"></div>');tb=document.getElementById('sqPrTot')}
-    tb.innerHTML=`🔒 ${ar()?'الربح الإجمالي للعرض':'Overall profit of this quote'}: ${t?`<b style="color:${col(t.pct)}">${fmt(t.pct)}%</b>${t.n<t.of?` <small>(${t.n}/${t.of} ${ar()?'بند':'lines'})</small>`:''}`:(ar()?'غير متاح':'n/a')} <small>(${ar()?'داخلي، يتغير مع تعديل الأسعار':'internal; follows price edits'})</small>`;
+    const ex=(window.sqIsExw&&window.sqIsExw(m.location))?(()=>{const n=fl.items.filter(it=>window.sqExwApplies(db.products.find(x=>x.code===it.code),m.location)).length;return `<div style="margin-bottom:4px">📦 EX WORK: ${ar()?`خُصم النقل من ${n} من ${fl.items.length} بند`:`transport removed from ${n} of ${fl.items.length} lines`}${n<fl.items.length?` — <b style="color:#b45309">${ar()?'الأصناف التي بلا بيانات نقل تحتاج مزامنة من برنامج التكاليف':'items without transport data need a sync from the costing program'}</b>`:''}</div>`})():'';
+    tb.innerHTML=ex+`🔒 ${ar()?'الربح الإجمالي للعرض':'Overall profit of this quote'}: ${t?`<b style="color:${col(t.pct)}">${fmt(t.pct)}%</b>${t.n<t.of?` <small>(${t.n}/${t.of} ${ar()?'بند':'lines'})</small>`:''}`:(ar()?'غير متاح':'n/a')} <small>(${ar()?'داخلي، يتغير مع تعديل الأسعار':'internal; follows price edits'})</small>`;
   }catch(x){console.warn('profit rows',x)}
 }
 const pRow=window.quoteFlowRow;
@@ -1968,7 +1978,7 @@ window.sqCopyQuote=function(id){
 window.sqCopyQuoteGo=function(id){
   const q=(db.quotes||[]).find(x=>String(x.id)===String(id));if(!q||!isMgr())return;
   const mode=(document.querySelector('input[name="sqCpMode"]:checked')||{}).value||'same';
-  const meta={client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:mode==='same'?q.rate:(db.rate||q.rate),delivery:q.delivery,valid:q.valid,payment:q.payment,location:q.location};
+  const meta={client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:mode==='same'?q.rate:(db.rate||q.rate),delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',location:q.location};
   window.sqFlow={editId:null,meta,items:[]};
   const missing=[];
   (q.items||[]).forEach(i=>{
@@ -2046,6 +2056,7 @@ window.sqOrderCopy=function(id){
     <div class="field"><label>${ar()?'الوزن الصافي (كجم)':'Net (kg)'}</label><input class="input" id="sqCpNw" type="number" inputmode="decimal" value="${pk.net||''}"></div>
     <div class="field"><label>${ar()?'الوزن القائم (كجم)':'Gross (kg)'}</label><input class="input" id="sqCpGw" type="number" inputmode="decimal" value="${pk.gross||''}"></div></div>`:''}
   ${window.sqBankSelect('sqCpBank',o.currency,o.bank||{id:''})}
+  ${window.sqVatField?window.sqVatField('sqCpVat',o.vat||''):''}
   <p class="notice">${ar()?'تُحفظ برقم جديد، والمستند الأصلي لا يتغير.':'Saved under a new number; the original is not changed.'}</p>
   <div class="actions" style="display:flex;gap:8px"><button class="btn" id="sqCpGo" onclick="sqOrderCopySave('${o.id}')">${ar()?'إنشاء النسخة':'Create copy'}</button><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'رجوع':'Back'}</button></div>`);
 };
@@ -2074,7 +2085,7 @@ window.sqOrderCopySave=async function(id){
   const srcNo=fin?(o.inv&&o.inv.no):(o.pi&&o.pi.no);
   try{
     const n={id:'o'+Date.now(),quoteId:'',quoteNo:'',client,clientInfo:same?(o.clientInfo||{}):{},lang:o.lang,currency:o.currency,rate:o.rate,
-      company:o.company||'',email:o.email||'',phone:o.phone||'',delivery:o.delivery||'',payment:o.payment||'',location:o.location||'',
+      company:o.company||'',email:o.email||'',phone:o.phone||'',delivery:o.delivery||'',payment:o.payment||'',vat:(document.getElementById('sqCpVat')?document.getElementById('sqCpVat').value:(o.vat||'')),location:o.location||'',
       bank:window.sqBankFromSelect('sqCpBank'),
       items:o.items.map((i,k)=>{const q=qs[k],it={code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:x.sz(i),notes:i.notes||'',unitEGP:(+ps[k]||0)*(o.currency==='USD'?(+o.rate||1):1),quoteQty:0,qty:q};if(fin)it.fqty=q;return it}),
       copiedFrom:{id:o.id,no:srcNo||'',kind:fin?'final':'proforma'},createdAt:now,createdByName:by,createdByUid:(window.smartQuoteFirebaseUser||{}).uid||''};
@@ -2089,5 +2100,96 @@ window.sqOrderCopySave=async function(id){
     x.addLocal(n);closeM();render(page);window.sqOrderView(n.id,fin?'inv':'pi');
   }catch(err){if(btn)btn.disabled=false;alert((ar()?'تعذر إنشاء النسخة: ':'Copy failed: ')+(err.message||err))}
 };
+})();
+</script>
+<script>
+/* v3.27 cost-change alert when renewing an old quote (manager only) */
+(function(){
+const ar=()=>lang==='ar';
+const isMgr=()=>{const p=window.smartQuoteUserProfile;return !!(p&&p.role==='manager'&&p.active===true)};
+const f=(n,d=1)=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:d});
+const LOW=10; // أقل ربح مقبول % عند غياب تكلفة مسجّلة وقت العرض
+const prof=(price,cost,base)=>!(price>0)||!(cost>0)?null:(base==='sale'?(price-cost)/price*100:(price-cost)/cost*100);
+const netCost=(c,exwF)=>+c.cost*((+exwF>0&&+exwF<1)?+exwF:1);
+/* record the cost at the time a manager saves a quote, to compare later */
+const pSave=window.saveDraftFinal;
+if(typeof pSave==='function')window.saveDraftFinal=function(){
+  try{if(isMgr()&&window.sqDraft&&window.sqCostOf)(window.sqDraft.items||[]).forEach(i=>{const c=window.sqCostOf(i.code);if(c&&+c.cost>0)i.c0=Math.round(netCost(c,i.exwF)*10000)/10000})}catch(e){}
+  return pSave.apply(this,arguments)};
+function check(q){
+  const rows=[];let known=0;
+  (q.items||[]).forEach(i=>{
+    const c=window.sqCostOf&&window.sqCostOf(i.code);if(!c||!(+c.cost>0))return;known++;
+    const base=c.base==='sale'?'sale':'cost',now=netCost(c,i.exwF),price=+i.unitEGP||0;
+    const pNow=prof(price,now,base),has=+i.c0>0,pOld=has?prof(price,+i.c0,base):null;
+    const dc=has?(now-i.c0)/i.c0*100:null;
+    const p=(typeof db!=="undefined"&&db.products||[]).find(x=>x.code===i.code);
+    const np=p&&!(i.ov&&i.ov.priceEGP!=null)&&window.sqPriceFor?window.sqPriceFor(p,q.model,q.location):null;
+    const pNew=np?prof(np,now,base):null;
+    const flag=has?Math.abs(dc)>=2:(pNow!=null&&pNow<LOW);
+    if(flag)rows.push({name:i.name||i.code,dc,pOld,pNow,pNew,has});
+  });
+  return {rows,known};
+}
+const wrap=window.sqRenew;
+if(typeof wrap==='function')window.sqRenew=function(id){
+  const r=wrap.apply(this,arguments);
+  try{
+    if(!isMgr())return r;
+    const q=(typeof db!=="undefined"&&db.quotes||[]).find(x=>String(x.id)===String(id));const box=document.querySelector('.sq-rn-box');if(!q||!box)return r;
+    const {rows,known}=check(q);let h;
+    if(!known)h=`<div style="margin:10px 0;padding:8px 10px;border-radius:10px;background:#f1f5f9;font-size:13px">ℹ️ ${ar()?'لا تتوفر بيانات تكلفة لبنود هذا العرض (تُزامَن من برنامج التكاليف).':'No cost data for this quote\'s lines (synced from the costing program).'}</div>`;
+    else if(!rows.length)h=`<div style="margin:10px 0;padding:8px 10px;border-radius:10px;background:#ecfdf5;color:#065f46;font-size:13px">✅ ${ar()?'التكلفة لم تتغير بشكل ملحوظ — الإبقاء على الأسعار آمن.':'Costs have not changed notably — keeping prices looks safe.'}</div>`;
+    else{
+      const loss=rows.some(x=>x.pNow!=null&&x.pNow<0);
+      h=`<div style="margin:10px 0;padding:10px;border-radius:10px;border:2px solid ${loss?'#b42318':'#b45309'};background:${loss?'#fef3f2':'#fffbeb'};font-size:13px"><b>⚠ ${ar()?'تنبيه: تغيّرت التكلفة':'Warning: cost has changed'}</b>${loss?` <b style="color:#b42318">${ar()?'— بعض البنود بخسارة!':'— some lines at a loss!'}</b>`:''}
+      <table style="width:100%;margin-top:6px;font-size:12.5px;border-collapse:collapse"><tr style="color:#475569"><th style="text-align:start">${ar()?'البند':'Line'}</th><th>${ar()?'تغيّر التكلفة':'Cost Δ'}</th><th>${ar()?'ربح قديم':'Old'}</th><th>${ar()?'بنفس السعر':'Same price'}</th><th>${ar()?'بعد التحديث':'Updated'}</th></tr>
+      ${rows.map(x=>`<tr><td>${String(x.name).replace(/</g,'&lt;')}</td><td dir="ltr" style="text-align:center">${x.has?(x.dc>0?'+':'')+f(x.dc)+'%':'—'}</td><td dir="ltr" style="text-align:center">${x.pOld!=null?f(x.pOld)+'%':'—'}</td><td dir="ltr" style="text-align:center;color:${x.pNow<0?'#b42318':'inherit'}"><b>${x.pNow!=null?f(x.pNow)+'%':'—'}</b></td><td dir="ltr" style="text-align:center">${x.pNew!=null?f(x.pNew)+'%':'—'}</td></tr>`).join('')}</table>
+      <small style="color:#64748b">${ar()?`البنود بلا تكلفة مسجّلة وقت العرض تُنبَّه إذا كان ربحها أقل من ${LOW}%. فكّر في «تحديث الأسعار».`:`Lines without a recorded cost are flagged below ${LOW}% profit. Consider “Update prices”.`}</small></div>`;
+    }
+    const lab=box.querySelector('label');if(lab)lab.insertAdjacentHTML('beforebegin',h);
+  }catch(e){console.warn(e)}
+  return r};
+/* after a renewal, refresh the cost snapshot so the next alert compares from here */
+const pApply=window.sqRenewApply;
+if(typeof pApply==='function')window.sqRenewApply=async function(id){
+  const q=(typeof db!=="undefined"&&db.quotes||[]).find(x=>String(x.id)===String(id));
+  const mode=document.querySelector('input[name=rnmode]:checked')?.value;
+  const r=await pApply.apply(this,arguments);
+  try{if(q&&isMgr()&&window.sqFirestore&&window.sqCostOf){
+    const items=(q.items||[]).map(i=>{const c=window.sqCostOf(i.code);return c&&+c.cost>0?{...i,c0:Math.round(netCost(c,i.exwF)*10000)/10000}:i});
+    q.items=items;await window.sqFirestore.collection('quotes').doc(String(q.id)).update({items:JSON.parse(JSON.stringify(items))});
+  }}catch(e){console.warn(e)}
+  return r};
+})();
+</script>
+<script>
+/* v3.28 VAT statement option (prices inclusive / exclusive of VAT) in the quote options, carried to proforma / final invoice */
+(function(){
+const isAr=()=>lang==='ar';
+const LS=()=>{try{return localStorage.getItem('sqVatLast')||''}catch(e){return ''}};
+
+window.sqVatField=function(id,cur){const A=lang==='ar';
+  return `<div class="field"><label>${A?'ضريبة القيمة المضافة (تظهر على الفاتورة)':'VAT statement (shown on the invoice)'}</label><select class="input" id="${id}"><option value="">${A?'بدون (لا يُكتب)':'None (not shown)'}</option><option value="incl"${cur==='incl'?' selected':''}>${A?'الأسعار شاملة ضريبة القيمة المضافة':'Prices inclusive of VAT'}</option><option value="excl"${cur==='excl'?' selected':''}>${A?'الأسعار غير شاملة ضريبة القيمة المضافة وغير شاملة أي خصومات أو ضرائب من نوع آخر':'Prices exclusive of VAT and of any discounts or other taxes'}</option></select></div>`};
+const pOne=window.quoteStageOne;
+window.quoteStageOne=function(data){
+  const r=pOne.apply(this,arguments);
+  try{
+    const pay=document.getElementById('s_payment');if(!pay||document.getElementById('s_vat'))return r;
+    const d=data||{},cur=d.vat!==undefined&&d.vat!==null?d.vat:((window.sqFlow&&window.sqFlow.meta&&window.sqFlow.meta.vat)||LS());
+    const f=pay.closest('.field')||pay.parentElement;
+    f.insertAdjacentHTML('afterend',`<div class="field"><label>${isAr()?'ضريبة القيمة المضافة':'VAT'}</label><select class="input" id="s_vat"><option value="">${isAr()?'غير محدد (لا يُكتب)':'Not stated'}</option><option value="incl"${cur==='incl'?' selected':''}>${isAr()?'الأسعار شاملة ضريبة القيمة المضافة':'Prices inclusive of VAT'}</option><option value="excl"${cur==='excl'?' selected':''}>${isAr()?'الأسعار غير شاملة ضريبة القيمة المضافة وغير شاملة أي خصومات أو ضرائب من نوع آخر':'Prices exclusive of VAT and of any discounts or other taxes'}</option></select></div>`);
+  }catch(e){console.warn(e)}
+  return r};
+const pTwo=window.quoteStageTwo;
+window.quoteStageTwo=function(){
+  const el=document.getElementById('s_vat'),v=el?el.value:null;
+  const r=pTwo.apply(this,arguments);
+  try{if(v!==null&&window.sqFlow&&window.sqFlow.meta){window.sqFlow.meta.vat=v;try{localStorage.setItem('sqVatLast',v)}catch(e){}}}catch(e){}
+  return r};
+const pPrev=window.previewDraft;
+window.previewDraft=function(){
+  try{const q=window.sqDraft,m=window.sqFlow&&window.sqFlow.meta;if(q&&m&&q.vat===undefined&&m.vat!==undefined)q.vat=m.vat||''}catch(e){}
+  return pPrev.apply(this,arguments)};
 })();
 </script>
