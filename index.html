@@ -1393,10 +1393,15 @@ const findOrder=id=>orders.find(x=>String(x.id)===String(id));
 const orderOfQuote=id=>orders.find(x=>String(x.quoteId)===String(id));
 
 /* ---------- internal-only USD rate note (never part of the client document) ---------- */
+function revNote(q){
+  if(!q||!Array.isArray(q.history)||!q.history.length)return '';
+  const last=q.history[q.history.length-1];
+  return `<div class="notice sq-int" style="margin:8px 0;border:1px dashed #7a8aa0">🔒 ${ar()?`أُرجعت من نهائية إلى مبدئية (${e(last.inv)}${last.pl?' + '+e(last.pl):''}) بتاريخ ${e(String(last.revertedAt).slice(0,10))}`+'. الرقم القديم صار متاحاً لفاتورة أخرى.':`Reverted from final (${e(last.inv)}${last.pl?' + '+e(last.pl):''}) on ${e(String(last.revertedAt).slice(0,10))}`+'. The old number is free for another invoice.'} <small>(${ar()?'داخلي فقط':'internal only'})</small></div>`;
+}
 function intNote(q){
-  if(!q||q.currency!=='USD')return '';
+  if(!q||q.currency!=='USD')return revNote(q);
   const r=+q.rate||+db.rate;if(!r)return '';
-  return `<div class="notice sq-int" style="margin:8px 0;border:1px dashed #7a8aa0">🔒 ${ar()?'سعر الدولار وقت العرض':'USD rate at quotation time'}: <b>1$ = ${fmt(r,4)} ${ar()?'ج.م':'EGP'}</b> <small>(${ar()?'للاستخدام الداخلي فقط — لا يظهر للعميل':'internal only — not shown to the client'})</small></div>`;
+  return revNote(q)+`<div class="notice sq-int" style="margin:8px 0;border:1px dashed #7a8aa0">🔒 ${ar()?'سعر الدولار وقت العرض':'USD rate at quotation time'}: <b>1$ = ${fmt(r,4)} ${ar()?'ج.م':'EGP'}</b> <small>(${ar()?'للاستخدام الداخلي فقط — لا يظهر للعميل':'internal only — not shown to the client'})</small></div>`;
 }
 function afterHead(html){
   const box=document.querySelector('#modalRoot .box');if(!box||!html)return;
@@ -1456,12 +1461,15 @@ ${o.print?`<div class="sign"><div>${L.by}: <b>${e(d.createdByName||'—')}</b></
 };
 
 /* ---------- numbering (shared counters, one per year) ---------- */
-async function nextNo(prefix,key){
+async function nextNo(prefix,key,exclNos){
   const y=new Date().getFullYear(),ref=window.sqFirestore.collection('counters').doc(key+y);
+  const ex=(exclNos||[]).map(x=>{const m=String(x||'').match(/-(\d{4})-(\d+)$/);return m&&+m[1]===y?+m[2]:-1});
   const n=await window.sqFirestore.runTransaction(async tx=>{
     const s=await tx.get(ref);
     if(!s.exists){tx.set(ref,{n:1});return 1}
-    const v=(s.data().n||0)+1;tx.update(ref,{n:v});return v;
+    const d=s.data(),free=(d.free||[]).filter(x=>ex.indexOf(x)<0).sort((a,b)=>a-b);
+    if(key==='inv'&&free.length){const take=free[0];tx.update(ref,{free:(d.free||[]).filter(x=>x!==take)});return take}
+    const v=(d.n||0)+1;tx.update(ref,{n:v});return v;
   });
   return `${prefix}-${y}-${String(n).padStart(3,'0')}`;
 }
@@ -1558,7 +1566,7 @@ window.sqOrderSave=async function(){
       if(document.getElementById('sqOrdVat'))patch.vat=document.getElementById('sqOrdVat').value;
       if(document.getElementById('sqOrdDT'))patch.disc=window.sqDiscRead('sqOrdD');
       if(form.kind==='final'){
-        const invno=await nextNo('INV','inv'),pl='PL'+invno.slice(3);
+        const invno=await nextNo('INV','inv',(o.history||[]).map(h=>h.inv)),pl='PL'+invno.slice(3);
         patch={...patch,stage:'final',inv:{no:invno,date:idate},invLocation:iloc,pk:{no:pl,date:idate,cartons:ct,net:nw,gross:gw}};
       }else if(final){patch.pk={...(o.pk||{}),date:idate,cartons:ct,net:nw,gross:gw};patch.inv={...(o.inv||{}),date:idate};patch.invLocation=iloc}
       await fs.collection('orders').doc(o.id).update(JSON.parse(JSON.stringify(patch)));
@@ -1581,7 +1589,7 @@ window.sqOrderView=function(id,kind){
   <button class="btn secondary" onclick="sqOrderForm('edit','${o.id}')">${ar()?'تعديل الكميات':'Edit quantities'}</button>
   <button class="btn secondary" onclick="sqOrderCopy('${o.id}')">📄 ${ar()?'نسخ':'Copy'}</button>
   <button class="btn secondary" onclick="sqOrderBank('${o.id}')">🏦 ${o.bank?(ar()?'تغيير الحساب البنكي':'Change bank account'):(ar()?'إضافة حساب بنكي':'Add bank account')}</button>
-  ${o.stage==='proforma'?`<button class="btn" style="background:#138b82" onclick="sqOrderForm('final','${o.id}')">${ar()?'⇒ تحويل إلى فاتورة نهائية + بيان تعبئة':'⇒ Final invoice + packing list'}</button>`:''}</div>
+  ${o.stage==='proforma'?`<button class="btn" style="background:#138b82" onclick="sqOrderForm('final','${o.id}')">${ar()?'⇒ تحويل إلى فاتورة نهائية + بيان تعبئة':'⇒ Final invoice + packing list'}</button>`:`<button class="btn danger" onclick="sqOrderRevert('${o.id}')">↩ ${ar()?'إرجاع إلى فاتورة مبدئية':'Revert to proforma'}</button>`}</div>
   <div class="sq-docview" style="overflow:auto">${window.sqQuoteHTML(d,{})}</div>`);
 };
 window.sqOrderBank=function(id){
@@ -1600,6 +1608,26 @@ window.sqOrderBankSave=async function(id){
 };
 window.sqOrdPrint=(id,k)=>{const o=findOrder(id);if(o)window.sqDocPrint(docOf(o,k))};
 window.sqOrdShare=(id,k)=>{const o=findOrder(id);if(o)window.sqDocShare(docOf(o,k))};
+
+window.sqOrderRevert=async function(id){
+  const o=findOrder(id);if(!o||!isMgr()||o.stage!=='final')return;
+  const nums=`${o.inv&&o.inv.no||''}${o.pk&&o.pk.no?' + '+o.pk.no:''}`;
+  if(!confirm(ar()?`إرجاع ${nums} إلى فاتورة مبدئية؟\nتُلغى الفاتورة النهائية وبيان التعبئة، ويصبح رقمهما متاحاً لأول فاتورة نهائية قادمة. وعند تحويل هذه الطلبية لنهائية مرة أخرى تأخذ رقماً آخر.`:`Revert ${nums} to a proforma invoice?\nThe final invoice and packing list are cancelled and their number becomes available for the next final invoice. This order gets a different number when it is finalized again.`))return;
+  try{
+    const now=new Date().toISOString();
+    const patch={stage:'proforma',updatedAt:now,
+      reserved:null,
+      history:[...(o.history||[]),{revertedAt:now,inv:o.inv&&o.inv.no||'',pl:o.pk&&o.pk.no||'',invDate:o.inv&&o.inv.date||''}],
+      inv:null,pk:null,invLocation:''};
+    if(!o.pi)patch.pi={no:await nextNo('PI','pi'),date:today()};
+    const mm=String(o.inv&&o.inv.no||'').match(/-(\d{4})-(\d+)$/);
+    if(mm){const fref=window.sqFirestore.collection('counters').doc('inv'+mm[1]),fn=+mm[2];
+      await window.sqFirestore.runTransaction(async tx=>{const s=await tx.get(fref);if(!s.exists)return;const d=s.data(),f=(d.free||[]);if(f.indexOf(fn)<0)tx.update(fref,{free:[...f,fn].sort((a,b)=>a-b)})})}
+    await window.sqFirestore.collection('orders').doc(o.id).update(JSON.parse(JSON.stringify(patch)));
+    Object.assign(o,patch);closeM();render('orders');
+    window.sqOrderView(o.id,'pi');
+  }catch(err){alert((ar()?'تعذر الإرجاع: ':'Revert failed: ')+(err.message||err))}
+};
 window.sqOrderDelete=async function(id){
   const o=findOrder(id);if(!o||!isMgr())return;
   if(o.stage!=='proforma')return alert(ar()?'لا يمكن حذف فاتورة نهائية.':'A final invoice cannot be deleted.');
@@ -1613,7 +1641,7 @@ function ordersPage(){
     const k=o.stage==='final'?'inv':'pi',d=docOf(o,k);
     return `<tr><td>${e(o.client)}<br><small>${e(o.quoteNo||'')}</small></td><td>${e(o.pi?.no||'')}</td><td>${e(o.inv?.no||'—')}${o.pk?.no?`<br><small>${e(o.pk.no)}</small>`:''}</td>
     <td>${o.stage==='final'?(ar()?'نهائية':'Final'):(ar()?'مبدئية':'Proforma')}</td><td>${fmt(d.pieces)}</td><td>${money(d.total,o.currency)}</td>
-    <td><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'عرض':'View'}</button>${o.stage==='proforma'?`<button class="btn" onclick="sqOrderForm('final','${o.id}')">${ar()?'فاتورة نهائية':'Final'}</button><button class="btn danger" onclick="sqOrderDelete('${o.id}')">${ar()?'حذف':'Delete'}</button>`:''}</td></tr>`}).join('');
+    <td><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'عرض':'View'}</button>${o.stage==='proforma'?`<button class="btn" onclick="sqOrderForm('final','${o.id}')">${ar()?'فاتورة نهائية':'Final'}</button><button class="btn danger" onclick="sqOrderDelete('${o.id}')">${ar()?'حذف':'Delete'}</button>`:`<button class="btn secondary" onclick="sqOrderRevert('${o.id}')">↩ ${ar()?'إرجاع لمبدئية':'Revert'}</button>`}</td></tr>`}).join('');
   return `<div class="panel"><div class="head"><h2>${ar()?'الفواتير وبيانات التعبئة':'Invoices & packing lists'}</h2></div>
   ${orders.length?`<div style="overflow:auto"><table class="table"><tr><th>${ar()?'العميل / العرض':'Client / Quote'}</th><th>${ar()?'مبدئية':'Proforma'}</th><th>${ar()?'نهائية / تعبئة':'Final / Packing'}</th><th>${ar()?'الحالة':'Status'}</th><th>${ar()?'القطع':'Pieces'}</th><th>${T('total')}</th><th>${T('actions')}</th></tr>${rows}</table></div>`
    :`<div class="empty">${ar()?'لا توجد فواتير بعد. من صفحة عروض الأسعار اضغط «فاتورة مبدئية» على عرض معتمد.':'No invoices yet. In Quotations, press “Proforma” on an approved quotation.'}</div>`}</div>`;
