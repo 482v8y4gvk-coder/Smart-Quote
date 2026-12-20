@@ -2699,6 +2699,8 @@ td.sq-actions.sq-dd>.sq-acts-h{display:none!important}
   const root=document.getElementById('app')||document.body;
   new MutationObserver(()=>{scan()}).observe(document.body,{childList:true,subtree:true});setInterval(scan,700);
   scan();
+  const r0=window.render;
+  if(typeof r0==='function')window.render=function(){const r=r0.apply(this,arguments);try{scan()}catch(e){}return r};
 })();
 </script>
 
@@ -2713,4 +2715,10 @@ td.sq-actions.sq-dd>.sq-acts-h{display:none!important}
 .sq-stw .sq-status{white-space:nowrap}
 .sq-ordtag{margin-top:0!important;display:block;width:max-content}
 @media(max-width:700px){.sq-stw{align-items:flex-end;margin-inline-start:auto}.table td.sq-actions.sq-dd{display:flex!important;width:100%!important;box-sizing:border-box;justify-content:stretch;padding:10px 0 8px}.table td.sq-actions.sq-dd .sq-dots{flex:1 1 100%;width:100%;height:48px;border-radius:14px;font-size:28px}}
+</style>
+<style>
+td.sq-actions:not(.sq-dd)>button{display:none!important}
+td.sq-actions:not(.sq-dd)::after{content:"⋯";display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:#e6f2f1;color:#0d6b63;font-size:26px;font-weight:700;line-height:1}
+td.sq-actions:not(.sq-dd){width:1%;text-align:center;white-space:nowrap}
+@media(max-width:700px){td.sq-actions:not(.sq-dd){display:flex!important;width:100%!important;box-sizing:border-box;padding:10px 0 8px}td.sq-actions:not(.sq-dd)::after{flex:1 1 100%;width:100%;height:48px;border-radius:14px;font-size:28px}}
 </style>
