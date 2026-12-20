@@ -2522,8 +2522,9 @@ function make(sel,ph,keepEmpty){
   };
   st.hide=()=>{box.style.display='none';if(active===st)active=null};
   st.pick=i=>{
-    const o=st.list[i];if(!o)return;sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));st.show();st.hide();
-    if(sel.id==='qpick')setTimeout(()=>{const m=document.getElementById('qmeasure'),q=document.getElementById('qpickqty');if(m&&m.options.length>1)m.focus();else if(q){q.focus();try{q.setSelectionRange(0,99)}catch(e){}}},120);
+    const o=st.list[i];if(!o)return;window.__sqGhost=Date.now();sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));st.show();st.hide();
+    if(sel.id==='qpick')setTimeout(()=>{const m=document.getElementById('qmeasure'),q=document.getElementById('qpickqty'),mc=combos.qmeasure;if(mc)mc.show();if(m&&m.options.length>1&&mc){mc.inp.focus()}else if(q){q.focus();try{q.setSelectionRange(0,99)}catch(e){}}},60);
+    if(sel.id==='qmeasure')setTimeout(()=>{const q=document.getElementById('qpickqty');if(q){q.focus();try{q.setSelectionRange(0,99)}catch(e){}}},60);
     if(sel.id==='qclient')inp.blur();
   };
   inp.addEventListener('focus',()=>{st.hi=0;st.render('');try{inp.setSelectionRange(0,inp.value.length)}catch(e){}});
@@ -2539,6 +2540,8 @@ function make(sel,ph,keepEmpty){
     else if(e.key==='Escape'){st.show();st.hide()}
   },true);
 }
+document.addEventListener('click',ev=>{if(window.__sqGhost&&Date.now()-window.__sqGhost<350&&!(ev.target.closest&&ev.target.closest('.sq-cb'))){ev.preventDefault();ev.stopPropagation()}},true);
+const pMP=window.qmeasurePopulate;window.qmeasurePopulate=function(){const r=pMP.apply(this,arguments);combos.qmeasure&&combos.qmeasure.show();return r};
 const pAddG=window.addPicked;
 window.addPicked=function(){const sel=document.getElementById('qpick');if(sel&&!sel.value){alert(AR()?'اختر الصنف أولاً':'Please choose an item first.');const i=document.querySelector('#qpick+.sq-cb input');i&&i.focus();return}return pAddG.apply(this,arguments)};
 /* quantity Enter flow */
@@ -2629,7 +2632,7 @@ window.quoteStageTwo=function(){
         g.insertAdjacentHTML('afterbegin',`<button type="button" class="sq-gtoggle" id="sqGT">${AR()?'تصفية حسب المجموعة':'Filter by group'} ▾</button>`);
         g.classList.add('sq-hideg');
       }
-      if(sel){make(sel,AR()?'اختر الصنف أو اكتب للبحث':'Choose item or type to search',false);const w=sel.nextElementSibling;if(w&&w.classList.contains('sq-cb')){w.style.gridColumn='1/-1';}}
+      if(sel){const ms=document.getElementById('qmeasure');make(sel,AR()?'اختر الصنف أو اكتب للبحث':'Choose item or type to search',false);if(ms){make(ms,AR()?'المقاس':'Size',false);const mw=ms.nextElementSibling;if(mw&&mw.classList.contains('sq-cb'))mw.style.gridColumn='1/-1'}const w=sel.nextElementSibling;if(w&&w.classList.contains('sq-cb')){w.style.gridColumn='1/-1';}}
       document.querySelectorAll('#qitems .quote-row').forEach(r=>r.dataset.hint=AR()?'اضغط لفتح التعديل والملاحظات':'Tap to edit / add notes');
       fixNums();
     }
