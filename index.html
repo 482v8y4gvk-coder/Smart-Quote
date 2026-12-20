@@ -1393,10 +1393,11 @@ const findOrder=id=>orders.find(x=>String(x.id)===String(id));
 const orderOfQuote=id=>orders.find(x=>String(x.quoteId)===String(id));
 
 /* ---------- internal-only USD rate note (never part of the client document) ---------- */
+function nameNote(q){return q&&q.nameNote?`<div class="notice sq-int" style="margin:8px 0;border:1px dashed #7a8aa0">🔒 ${ar()?'العرض كان باسم':'The quotation was in the name of'}: <b>${e(q.nameNote)}</b> <small>(${ar()?'داخلي فقط — لا يظهر للعميل':'internal only — not shown to the client'})</small></div>`:''}
 function revNote(q){
-  if(!q||!Array.isArray(q.history)||!q.history.length)return '';
+  if(!q||!Array.isArray(q.history)||!q.history.length)return nameNote(q);
   const last=q.history[q.history.length-1];
-  return `<div class="notice sq-int" style="margin:8px 0;border:1px dashed #7a8aa0">🔒 ${ar()?`أُرجعت من نهائية إلى مبدئية (${e(last.inv)}${last.pl?' + '+e(last.pl):''}) بتاريخ ${e(String(last.revertedAt).slice(0,10))}`+'. الرقم القديم صار متاحاً لفاتورة أخرى.':`Reverted from final (${e(last.inv)}${last.pl?' + '+e(last.pl):''}) on ${e(String(last.revertedAt).slice(0,10))}`+'. The old number is free for another invoice.'} <small>(${ar()?'داخلي فقط':'internal only'})</small></div>`;
+  return nameNote(q)+`<div class="notice sq-int" style="margin:8px 0;border:1px dashed #7a8aa0">🔒 ${ar()?`أُرجعت من نهائية إلى مبدئية (${e(last.inv)}${last.pl?' + '+e(last.pl):''}) بتاريخ ${e(String(last.revertedAt).slice(0,10))}`+'. الرقم القديم صار متاحاً لفاتورة أخرى.':`Reverted from final (${e(last.inv)}${last.pl?' + '+e(last.pl):''}) on ${e(String(last.revertedAt).slice(0,10))}`+'. The old number is free for another invoice.'} <small>(${ar()?'داخلي فقط':'internal only'})</small></div>`;
 }
 function intNote(q){
   if(!q||q.currency!=='USD')return revNote(q);
@@ -1526,6 +1527,7 @@ window.sqOrderForm=function(kind,id){
   ${window.sqBankSelect?window.sqBankSelect('sqOrdBank',base.currency,(o&&o.bank)||(q&&q.bank)||null):''}
   ${window.sqVatField?window.sqVatField('sqOrdVat',base.vat||''):''}
   ${window.sqDiscField?window.sqDiscField('sqOrdD',base.disc,base.currency):''}
+  ${window.sqClientField?window.sqClientField(base):''}
   <div class="notice" style="margin:8px 0">${ar()?'اكتب 0 لحذف بند من الفاتورة.':'Enter 0 to leave a line out.'} · <b>${ar()?'إجمالي عدد القطع':'Total pieces'}: <span id="sqOrdPieces">${fmt(cur.reduce((a,b)=>a+b,0))}</span></b></div>
   ${wt?`<div class="field"><label>${ar()?'تاريخ الفاتورة النهائية (وبيان التعبئة)':'Final invoice date (also used for the packing list)'}</label><input class="input" id="sqInvDate" type="date" value="${(o&&o.inv&&o.inv.date)||today()}"></div>
   <div class="field"><label>${ar()?'مكان التسليم على الفاتورة النهائية وبيان التعبئة (للميناء فقط — لا يغيّر الأسعار)':'Delivery location on the final invoice & packing list (port requirement only — prices unchanged)'}</label><input class="input" id="sqInvLoc" value="${e((o&&o.invLocation!=null&&o.invLocation!=='')?o.invLocation:(o&&o.location)||'')}"></div>
@@ -1551,7 +1553,7 @@ window.sqOrderSave=async function(){
     if(form.kind==='new'){
       const q=findQuote(form.id),pino=await nextNo('PI','pi');
       const rate=q.currency==='USD'?(+q.rate||+db.rate):(+q.rate||+db.rate||1);
-      const o={id:'o'+Date.now(),quoteId:String(q.id),quoteNo:q.no,client:q.client,clientInfo:q.clientInfo||{},lang:q.lang||'ar',currency:q.currency,rate,
+      const o={id:'o'+Date.now(),quoteId:String(q.id),quoteNo:q.no,client:(document.getElementById('sqOrdCli')&&document.getElementById('sqOrdCli').value.trim())||q.client,clientInfo:(window.sqClientInfoRead&&document.getElementById('sqOrdCli')?window.sqClientInfoRead():(q.clientInfo||{})),quoteClient:q.client,nameNote:(document.getElementById('sqOrdCli')&&document.getElementById('sqOrdCli').value.trim()&&document.getElementById('sqOrdCli').value.trim()!==String(q.client||'').trim())?q.client:'',lang:q.lang||'ar',currency:q.currency,rate,
         company:q.company||'',email:q.email||'',phone:q.phone||'',delivery:q.delivery||'',payment:q.payment||'',vat:q.vat||'',location:q.location||'',
         items:(q.items||[]).map((i,n)=>({code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:sz(i),notes:i.notes||'',unitEGP:+i.unitEGP||0,quoteQty:+i.qty||0,qty:qs[n]})),
         vat:(document.getElementById('sqOrdVat')?document.getElementById('sqOrdVat').value:(q.vat||'')),disc:(document.getElementById('sqOrdDT')?window.sqDiscRead('sqOrdD'):(q.disc||null)),bank:(window.sqBankFromSelect?window.sqBankFromSelect('sqOrdBank'):(q.bank||null)),stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
@@ -1565,6 +1567,7 @@ window.sqOrderSave=async function(){
       if(window.sqBankFromSelect&&document.getElementById('sqOrdBank'))patch.bank=window.sqBankFromSelect('sqOrdBank');
       if(document.getElementById('sqOrdVat'))patch.vat=document.getElementById('sqOrdVat').value;
       if(document.getElementById('sqOrdDT'))patch.disc=window.sqDiscRead('sqOrdD');
+      if(document.getElementById('sqOrdCli')){const nm=document.getElementById('sqOrdCli').value.trim();if(nm){patch.client=nm;patch.clientInfo=window.sqClientInfoRead();const oc=o.quoteClient||'';patch.nameNote=(oc&&nm!==String(oc).trim())?oc:''}}
       if(form.kind==='final'){
         const invno=await nextNo('INV','inv',(o.history||[]).map(h=>h.inv)),pl='PL'+invno.slice(3);
         patch={...patch,stage:'final',inv:{no:invno,date:idate},invLocation:iloc,pk:{no:pl,date:idate,cartons:ct,net:nw,gross:gw}};
@@ -2206,6 +2209,14 @@ const LS=()=>{try{return localStorage.getItem('sqVatLast')||''}catch(e){return '
 
 window.sqVatField=function(id,cur){const A=lang==='ar';
   return `<div class="field"><label>${A?'ضريبة القيمة المضافة (تظهر على الفاتورة)':'VAT statement (shown on the invoice)'}</label><select class="input" id="${id}"><option value="">${A?'بدون (لا يُكتب)':'None (not shown)'}</option><option value="incl"${cur==='incl'?' selected':''}>${A?'الأسعار شاملة ضريبة القيمة المضافة':'Prices inclusive of VAT'}</option><option value="excl"${cur==='excl'?' selected':''}>${A?'الأسعار غير شاملة ضريبة القيمة المضافة وغير شاملة أي خصومات أو ضرائب من نوع آخر':'Prices exclusive of VAT and of any discounts or other taxes'}</option></select></div>`};
+
+window.sqClientField=function(b){
+  const ci=(b&&b.clientInfo)||{},A=lang==='ar',E=x=>esc(x||'');
+  return `<div class="field"><label>${A?'اسم العميل على الفاتورة':'Client name on the invoice'}</label><input class="input" id="sqOrdCli" value="${E(b&&b.client)}">
+  <details style="margin-top:6px"><summary style="cursor:pointer">${A?'بيانات العميل (اختياري)':'Client details (optional)'}</summary>
+  <input class="input" id="sqOrdCiC" placeholder="${A?'الدولة / العنوان':'Country / address'}" value="${E(ci.country)}" style="margin-top:6px"><input class="input" id="sqOrdCiN" placeholder="${A?'جهة الاتصال':'Contact'}" value="${E(ci.contact)}" style="margin-top:6px"><input class="input" id="sqOrdCiE" placeholder="Email" value="${E(ci.email)}" style="margin-top:6px"><input class="input" id="sqOrdCiP" placeholder="${A?'الهاتف':'Phone'}" value="${E(ci.phone)}" style="margin-top:6px"></details>
+  ${(b&&b.quoteClient&&b.quoteClient!==b.client)||(b&&b.quoteNo)?`<small style="color:#64748b">${A?'تغيير الاسم هنا لا يعدّل العرض الأصلي.':'Changing the name here does not alter the original quotation.'}</small>`:''}</div>`};
+window.sqClientInfoRead=function(){const v=id=>(document.getElementById(id)||{}).value||'';return {country:v('sqOrdCiC').trim(),contact:v('sqOrdCiN').trim(),email:v('sqOrdCiE').trim(),phone:v('sqOrdCiP').trim()}};
 const pOne=window.quoteStageOne;
 window.quoteStageOne=function(data){
   const r=pOne.apply(this,arguments);
