@@ -2455,80 +2455,186 @@ document.addEventListener('change',ev=>{
 })();
 </script>
 <style>
-.sq-sw{position:relative;width:100%;margin-bottom:8px}
-.sq-sw input{width:100%}
-.sq-sl{position:absolute;inset-inline:0;top:100%;z-index:30;background:#fff;border:1px solid #cfd8e3;border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.18);max-height:260px;overflow:auto;margin-top:4px}
-.sq-sl div{padding:10px 12px;border-bottom:1px solid #eef2f6;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+/* v3.32 typeable select boxes (combobox), compact step 1, tap-to-open item cards */
+.sq-cb{position:relative;width:100%}
+.sq-cb input{width:100%;padding-inline-end:38px;text-overflow:ellipsis}
+.sq-cb .sq-ch{position:absolute;inset-inline-end:2px;top:0;bottom:0;width:38px;border:0;background:none;color:#64748b;font-size:15px;cursor:pointer}
+.sq-sl{position:absolute;inset-inline:0;top:100%;z-index:60;background:#fff;border:1px solid #cfd8e3;border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.18);max-height:240px;overflow:auto;margin-top:4px;-webkit-overflow-scrolling:touch}
+.sq-sl div{padding:11px 12px;border-bottom:1px solid #eef2f6;cursor:pointer;display:flex;gap:8px;align-items:baseline;justify-content:space-between}
 .sq-sl div:last-child{border-bottom:0}
 .sq-sl div.on,.sq-sl div:hover{background:#d9f1ee}
 .sq-sl small{color:#738197;direction:ltr}
 .sq-sl .none{color:#738197;cursor:default}
 .sq-gtoggle{background:none;border:0;color:#138b82;font-weight:600;padding:2px 0 8px;cursor:pointer}
-.sq-hideg #qgroup,.sq-hideg #qsub,.sq-hideg label[for=qgroup]{display:none}
+.sq-hideg #qgroup,.sq-hideg #qsub{display:none}
+.sq-hideg .field.half:has(#qgroup),.sq-hideg .field.half:has(#qsub){display:none}
+/* step 1: everything on one screen */
+.box[data-step="1"]>p{display:none}
+.box[data-step="1"] .grid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px 10px}
+.box[data-step="1"] .grid>.field,.box[data-step="1"] .grid>*{grid-column:auto;margin:0}
+.box[data-step="1"] .grid>.sq-clirow{grid-column:1/-1}
+.box[data-step="1"] .field label{font-size:12.5px;margin-bottom:2px}
+.box[data-step="1"] .input{min-height:40px;padding-top:6px;padding-bottom:6px}
+.box[data-step="1"] .sq-hid,.box[data-step="1"] details.sq-more{display:none!important}
+.sq-clirow{display:flex;gap:8px;align-items:flex-end}
+.sq-clirow .sq-cw{flex:1}
+.sq-clirow .btn{min-height:40px;white-space:nowrap;margin:0}
+.sq-newchip{font-size:12.5px;color:#0f766e;margin-top:3px}
+.sq-ov2{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:14px}
+.sq-ov2 .sq-card{background:#fff;border-radius:16px;padding:16px;width:min(460px,100%);max-height:92vh;overflow:auto}
+.sq-ov2 .sq-card h3{margin:0 0 10px}
+.box[data-step="1"] .sq-actionbar .btn{width:100%;flex:1 1 100%}
+.quote-row.sq-c{cursor:pointer}
+.quote-row.sq-c:after{content:attr(data-hint);grid-column:1/-1;order:9;font-size:12px;color:#138b82;font-weight:600}
 </style>
 <script>
-/* v3.32 searchable item picker with keyboard flow: search -> Enter -> (size) -> quantity -> Enter -> added */
+/* v3.32 typeable select boxes + add-client card + compact step 1 + numeric keypad fixes */
 (function(){
-const A=()=>(window.sqFlow&&window.sqFlow.meta&&window.sqFlow.meta.lang==='ar')||lang==='ar';
+const lg=()=>(window.sqFlow&&window.sqFlow.meta&&window.sqFlow.meta.lang)||lang;
+const AR=()=>lang==='ar';
 const norm=t=>String(t||'').toLowerCase().replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه');
-let hi=0,list=[];
-function source(){
-  const sel=document.getElementById('qpick');if(!sel)return [];
-  return [...sel.options].map(o=>(db.products||[]).find(p=>p.code===o.value)).filter(Boolean);
+const combos={};let active=null;
+function hayOf(sel,o){
+  let h=o.text+' '+o.value;
+  if(sel.id==='qpick'){const p=(db.products||[]).find(x=>x.code===o.value);if(p)h+=' '+[p.name,p.nameAr,p.code].join(' ')}
+  return norm(h);
 }
-function label(p){return (window.sqFlow&&window.sqFlow.meta&&window.sqFlow.meta.lang==='ar')?(p.nameAr||p.name):(p.name||p.nameAr)}
-function render(q){
-  const box=document.getElementById('sqSl');if(!box)return;
-  const toks=norm(q).split(/\s+/).filter(Boolean);
-  list=source().filter(p=>{const h=norm([p.code,p.name,p.nameAr].join(' '));return toks.every(t=>h.indexOf(t)>=0)}).slice(0,40);
-  hi=Math.min(hi,Math.max(list.length-1,0));
-  box.innerHTML=list.length?list.map((p,i)=>`<div data-i="${i}" class="${i===hi?'on':''}"><b>${esc(label(p))}</b><small>${esc(p.code)}</small></div>`).join(''):`<div class="none">${A()?'لا نتائج':'No results'}</div>`;
-  box.style.display='block';
+function labelOf(sel,o){
+  if(sel.id==='qpick'){const p=(db.products||[]).find(x=>x.code===o.value);if(p)return {t:(lg()==='ar'?(p.nameAr||p.name):(p.name||p.nameAr)),s:p.code}}
+  return {t:o.text,s:''};
 }
-function hide(){const b=document.getElementById('sqSl');if(b)b.style.display='none'}
-function pick(i){
-  const p=list[i];if(!p)return;
-  const sel=document.getElementById('qpick'),inp=document.getElementById('sqSearch');
-  sel.value=p.code;sel.dispatchEvent(new Event('change',{bubbles:true}));
-  inp.value=label(p)+' · '+p.code;hide();
-  setTimeout(()=>{
-    const m=document.getElementById('qmeasure'),q=document.getElementById('qpickqty');
-    if(m&&m.options.length>1)m.focus();else if(q){q.focus();try{q.select()}catch(e){}}
-  },120);
+function make(sel,ph,keepEmpty){
+  if(!sel||sel.dataset.cb)return;sel.dataset.cb='1';
+  const w=document.createElement('div');w.className='sq-cb';
+  w.innerHTML=`<input class="input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" placeholder="${ph}"><button type="button" class="sq-ch" tabindex="-1">▾</button><div class="sq-sl" style="display:none"></div>`;
+  if(sel.id==='qpick'&&!sel.querySelector('option[value=""]')){const bo=document.createElement('option');bo.value='';bo.textContent='';sel.insertBefore(bo,sel.firstChild);sel.value=''}
+  sel.style.display='none';sel.insertAdjacentElement('afterend',w);
+  const inp=w.querySelector('input'),box=w.querySelector('.sq-sl');
+  const st={sel,inp,box,list:[],hi:0,keepEmpty};combos[sel.id]=st;
+  const cur=()=>{const o=sel.selectedOptions[0];return o&&(o.value||keepEmpty)?labelOf(sel,o).t:''};
+  st.show=()=>{inp.value=cur()};st.show();
+  st.render=q=>{
+    const toks=norm(q).split(/\s+/).filter(Boolean);
+    st.list=[...sel.options].filter(o=>(o.value||keepEmpty)&&toks.every(t=>hayOf(sel,o).indexOf(t)>=0)).slice(0,60);
+    st.hi=Math.min(st.hi,Math.max(st.list.length-1,0));
+    box.innerHTML=st.list.length?st.list.map((o,i)=>{const l=labelOf(sel,o);return `<div data-i="${i}" class="${i===st.hi?'on':''}"><b>${esc(l.t)}</b>${l.s?`<small>${esc(l.s)}</small>`:''}</div>`}).join(''):`<div class="none">${AR()?'لا نتائج':'No results'}</div>`;
+    box.style.display='block';active=st;
+  };
+  st.hide=()=>{box.style.display='none';if(active===st)active=null};
+  st.pick=i=>{
+    const o=st.list[i];if(!o)return;sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));st.show();st.hide();
+    if(sel.id==='qpick')setTimeout(()=>{const m=document.getElementById('qmeasure'),q=document.getElementById('qpickqty');if(m&&m.options.length>1)m.focus();else if(q){q.focus();try{q.setSelectionRange(0,99)}catch(e){}}},120);
+    if(sel.id==='qclient')inp.blur();
+  };
+  inp.addEventListener('focus',()=>{st.hi=0;st.render('');try{inp.setSelectionRange(0,inp.value.length)}catch(e){}});
+  inp.addEventListener('input',()=>{st.hi=0;st.render(inp.value)});
+  inp.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==inp){st.show();st.hide()}},180));
+  w.querySelector('.sq-ch').addEventListener('pointerdown',e=>{e.preventDefault();if(box.style.display==='none'){inp.focus();st.render('')}else{st.hide();inp.blur()}});
+  box.addEventListener('pointerdown',e=>{const d=e.target.closest('div[data-i]');if(!d)return;e.preventDefault();st.pick(+d.dataset.i)});
+  inp.addEventListener('keydown',e=>{
+    const open=box.style.display!=='none';
+    if(e.key==='ArrowDown'){e.preventDefault();if(!open)st.render(inp.value);else{st.hi=Math.min(st.hi+1,st.list.length-1);st.render(inp.value)}const on=box.querySelector('.on');on&&on.scrollIntoView({block:'nearest'})}
+    else if(e.key==='ArrowUp'){e.preventDefault();st.hi=Math.max(st.hi-1,0);st.render(inp.value);const on=box.querySelector('.on');on&&on.scrollIntoView({block:'nearest'})}
+    else if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(open&&st.list.length)st.pick(st.hi)}
+    else if(e.key==='Escape'){st.show();st.hide()}
+  },true);
 }
-function inject(){
-  const g=document.querySelector('#modalRoot .grid.sq-two'),sel=document.getElementById('qpick');
-  if(!g||!sel||document.getElementById('sqSearch'))return;
-  g.insertAdjacentHTML('afterbegin',`<div class="sq-sw"><input class="input" id="sqSearch" type="search" autocomplete="off" autocapitalize="off" enterkeyhint="next" placeholder="${A()?'🔍 ابحث عن صنف بالاسم أو الكود…':'🔍 Search item by name or code…'}"><div class="sq-sl" id="sqSl" style="display:none"></div></div><button type="button" class="sq-gtoggle" id="sqGT">${A()?'تصفية حسب المجموعة':'Filter by group'} ▾</button>`);
-  g.classList.add('sq-hideg');sel.style.display='none';
-  const qty=document.getElementById('qpickqty');if(qty)qty.setAttribute('enterkeyhint','done');
-}
-document.addEventListener('click',ev=>{
-  if(ev.target.id==='sqGT'){const g=document.querySelector('#modalRoot .grid.sq-two');g.classList.toggle('sq-hideg');return}
-  const it=ev.target.closest&&ev.target.closest('#sqSl div[data-i]');
-  if(it){ev.preventDefault();pick(+it.dataset.i);return}
-  if(!(ev.target.closest&&ev.target.closest('.sq-sw')))hide();
-});
-document.addEventListener('focusin',ev=>{if(ev.target.id==='sqSearch'){ev.target.select&&ev.target.select();hi=0;render('')}});
-document.addEventListener('input',ev=>{if(ev.target.id==='sqSearch'){hi=0;render(ev.target.value)}});
+const pAddG=window.addPicked;
+window.addPicked=function(){const sel=document.getElementById('qpick');if(sel&&!sel.value){alert(AR()?'اختر الصنف أولاً':'Please choose an item first.');const i=document.querySelector('#qpick+.sq-cb input');i&&i.focus();return}return pAddG.apply(this,arguments)};
+/* quantity Enter flow */
 document.addEventListener('keydown',ev=>{
   const t=ev.target;if(!t||!t.id)return;
-  if(t.id==='sqSearch'){
-    const box=document.getElementById('sqSl'),open=box&&box.style.display!=='none';
-    if(ev.key==='ArrowDown'){ev.preventDefault();if(!open)render(t.value);else{hi=Math.min(hi+1,list.length-1);render(t.value)}const on=box.querySelector('.on');on&&on.scrollIntoView({block:'nearest'})}
-    else if(ev.key==='ArrowUp'){ev.preventDefault();hi=Math.max(hi-1,0);render(t.value);const on=box.querySelector('.on');on&&on.scrollIntoView({block:'nearest'})}
-    else if(ev.key==='Enter'){ev.preventDefault();if(open&&list.length)pick(hi)}
-    else if(ev.key==='Escape'){hide()}
-  }else if(t.id==='qmeasure'&&ev.key==='Enter'){ev.preventDefault();ev.stopPropagation();const q=document.getElementById('qpickqty');q&&(q.focus(),q.select&&q.select())}
+  if(t.id==='qmeasure'&&ev.key==='Enter'){ev.preventDefault();ev.stopPropagation();const q=document.getElementById('qpickqty');q&&(q.focus(),q.setSelectionRange&&q.setSelectionRange(0,99))}
   else if(t.id==='qpickqty'&&ev.key==='Enter'){
     ev.preventDefault();ev.stopPropagation();const sel=document.getElementById('qpick');if(!sel||!sel.value)return;
-    window.addPicked();setTimeout(()=>{const s=document.getElementById('sqSearch');if(s){s.value='';s.focus()}},180);
+    window.addPicked();setTimeout(()=>{const c=combos.qpick,i=c&&document.querySelector('#modalRoot .sq-cb input');const inp=document.querySelector('#qpick+.sq-cb input');if(inp){inp.focus()}},200);
   }
 },true);
+document.addEventListener('click',ev=>{
+  if(ev.target.id==='sqGT'){const g=document.querySelector('#modalRoot .grid.sq-two');g&&g.classList.toggle('sq-hideg');return}
+  if(active&&!(ev.target.closest&&ev.target.closest('.sq-cb')))active.hide();
+});
+/* decimal/numeric keypad on every device: text inputs with inputmode */
+function fixNums(root){
+  (root||document).querySelectorAll('#modalRoot input[type=number]').forEach(e=>{
+    const int=e.classList.contains('qqty')||e.id==='qpickqty'||/pcs|carton|ctn|qty/i.test(e.id+e.className);
+    e.type='text';e.setAttribute('inputmode',int?'numeric':'decimal');if(int)e.setAttribute('pattern','[0-9]*');e.setAttribute('autocomplete','off');
+  });
+}
+document.addEventListener('focusin',ev=>{
+  const t=ev.target;if(!t||t.tagName!=='INPUT'||t.type!=='text'||!t.matches('.qqty,#qpickqty,.ovprice,#sqD2V,#qrate,#sqOrdDV,#sqCpDV'))return;
+  setTimeout(()=>{try{t.setSelectionRange(0,t.value.length)}catch(e){}},30);
+});
+/* item cards: tap anywhere on a collapsed card to open it */
+document.addEventListener('click',ev=>{
+  const row=ev.target.closest&&ev.target.closest('#qitems .quote-row.sq-c');if(!row)return;
+  if(ev.target.closest('input,button,select,textarea,a'))return;
+  const all=[...document.querySelectorAll('#qitems .quote-row')],i=all.indexOf(row);
+  window.sqOpenRows[i]=true;row.classList.remove('sq-c');
+});
+/* add-client card */
+window.sqAddClient=function(){
+  if(document.getElementById('sqCliOv'))return;
+  const A=AR();
+  const d=document.createElement('div');d.id='sqCliOv';d.className='sq-ov2';
+  d.innerHTML=`<div class="sq-card"><h3>${A?'إضافة عميل':'Add client'}</h3>
+  <div class="field"><label>${A?'اسم العميل *':'Client name *'}</label><input class="input" id="nc_name" autocomplete="off"></div>
+  <div class="field"><label>${A?'الدولة / العنوان':'Country / address'}</label><input class="input" id="nc_country"></div>
+  <div class="field"><label>${A?'جهة الاتصال':'Contact person'}</label><input class="input" id="nc_contact"></div>
+  <div class="field"><label>Email</label><input class="input" id="nc_email" inputmode="email" autocapitalize="off"></div>
+  <div class="field"><label>${A?'الهاتف':'Phone'}</label><input class="input" id="nc_phone" inputmode="tel"></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn secondary" style="flex:1" type="button" onclick="document.getElementById('sqCliOv').remove()">${A?'إلغاء':'Cancel'}</button><button class="btn" style="flex:1" type="button" onclick="sqAddClientSave()">${A?'حفظ':'Save'}</button></div></div>`;
+  document.body.appendChild(d);setTimeout(()=>{const n=document.getElementById('nc_name');n&&n.focus()},60);
+};
+window.sqAddClientSave=function(){
+  const v=id=>(document.getElementById(id)||{}).value||'';
+  const name=v('nc_name').trim();if(!name){document.getElementById('nc_name').focus();return}
+  const set=(id,val)=>{const e=document.getElementById(id);if(e)e.value=val};
+  const ex=[...document.getElementById('qclient').options].find(o=>o.value&&o.value.toLowerCase()===name.toLowerCase());
+  if(ex){const q=document.getElementById('qclient');q.value=ex.value;q.dispatchEvent(new Event('change',{bubbles:true}));combos.qclient&&combos.qclient.show()}
+  else{
+    const q=document.getElementById('qclient');q.value='';q.dispatchEvent(new Event('change',{bubbles:true}));
+    set('qnewclient',name);set('s_country',v('nc_country'));set('s_contact',v('nc_contact'));set('s_email',v('nc_email'));set('s_phone',v('nc_phone'));
+    const c=combos.qclient;if(c)c.inp.value='';
+    let chip=document.getElementById('sqNewChip');if(!chip){chip=document.createElement('div');chip.id='sqNewChip';chip.className='sq-newchip';document.querySelector('.sq-clirow .sq-cw').appendChild(chip)}
+    chip.textContent=(AR()?'عميل جديد: ':'New client: ')+name;
+  }
+  document.getElementById('sqCliOv').remove();
+};
+/* wrap renders */
+const pOne=window.quoteStageOne;
+window.quoteStageOne=function(){
+  const r=pOne.apply(this,arguments);
+  try{
+    const q=document.getElementById('qclient');
+    if(q&&!document.querySelector('.sq-clirow')){
+      const f=q.closest('.field');f.classList.add('sq-clirow');
+      const lab=f.querySelector('label');const w=document.createElement('div');w.className='sq-cw';w.appendChild(lab);w.appendChild(q);f.appendChild(w);
+      f.insertAdjacentHTML('beforeend',`<button type="button" class="btn secondary" onclick="sqAddClient()">＋ ${AR()?'عميل جديد':'New client'}</button>`);
+      make(q,AR()?'اختر عميلاً أو اكتب للبحث':'Choose or type to search client',false);
+      const cur=document.getElementById('qnewclient');
+      if(cur&&cur.value&&!q.value){combos.qclient.inp.value='';const chip=document.createElement('div');chip.id='sqNewChip';chip.className='sq-newchip';chip.textContent=(AR()?'عميل جديد: ':'New client: ')+cur.value;f.querySelector('.sq-cw').appendChild(chip)}
+    }
+    ['qnewclient','s_country','s_contact','s_email','s_phone'].forEach(id=>{const e=document.getElementById(id);const f=e&&e.closest('.field');if(f)f.classList.add('sq-hid')});
+    fixNums();
+  }catch(e){console.warn(e)}
+  return r};
 const pTwo=window.quoteStageTwo;
 window.quoteStageTwo=function(){
   const r=pTwo.apply(this,arguments);
-  try{if(document.getElementById('qitems'))inject()}catch(e){console.warn(e)}
+  try{
+    if(document.getElementById('qitems')){
+      const g=document.querySelector('#modalRoot .grid.sq-two'),sel=document.getElementById('qpick');
+      if(g&&sel&&!document.getElementById('sqGT')){
+        g.insertAdjacentHTML('afterbegin',`<button type="button" class="sq-gtoggle" id="sqGT">${AR()?'تصفية حسب المجموعة':'Filter by group'} ▾</button>`);
+        g.classList.add('sq-hideg');
+      }
+      if(sel){make(sel,AR()?'اختر الصنف أو اكتب للبحث':'Choose item or type to search',false);const w=sel.nextElementSibling;if(w&&w.classList.contains('sq-cb')){w.style.gridColumn='1/-1';}}
+      document.querySelectorAll('#qitems .quote-row').forEach(r=>r.dataset.hint=AR()?'اضغط لفتح التعديل والملاحظات':'Tap to edit / add notes');
+      fixNums();
+    }
+  }catch(e){console.warn(e)}
   return r};
+new MutationObserver(()=>{try{fixNums();document.querySelectorAll('#qitems .quote-row').forEach(r=>{if(!r.dataset.hint)r.dataset.hint=AR()?'اضغط لفتح التعديل والملاحظات':'Tap to edit / add notes'})}catch(e){}}).observe(document.getElementById('modalRoot')||document.body,{childList:true,subtree:true});
 })();
 </script>
