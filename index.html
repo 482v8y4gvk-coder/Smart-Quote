@@ -217,9 +217,9 @@ function addPicked(){let code=qpick.value,p=db.products.find(x=>x.code===code);i
 function quoteFlowChanged(){window.sqFlow.items=[...qitems.querySelectorAll('.quote-row')].map(r=>{let old=window.sqFlow.items.find(x=>x.code===r.dataset.code)||{},qty=num(r.querySelector('.qqty').value)||1;return {...old,qty,notes:r.querySelector('.qnote').value}});calcFlowTotal()}
 function calcFlowTotal(){let m=window.sqFlow?.meta;if(!m)return;let total=0;document.querySelectorAll('#qitems .quote-row').forEach((r,ri)=>{let it=window.sqFlow.items[ri];if(!it)return;let unit=m.currency==='USD'?(num(it.unitEGP)||0)/(num(m.rate)||1):(num(it.unitEGP)||0),line=unit*(num(r.querySelector('.qqty').value)||1);total+=line;let u=r.querySelector('.qunit');if(u)u.textContent=money(unit,m.currency);r.querySelector('.qline').textContent=money(line,m.currency)});if(qtotal)qtotal.textContent=T('total')+': '+money(total,m.currency)}
 function quoteFlowPreview(){quoteFlowChanged();let m=window.sqFlow.meta;if(!window.sqFlow.items.length)return alert('Add at least one item.');let items=window.sqFlow.items.map(it=>{let p=db.products.find(x=>x.code===it.code),qty=num(it.qty)||1,price=getprice(p,m.model);return {code:p.code,size:it.measure||it.size||it.measurement||(p.measurements||[]).join(', '),measure:it.measure||it.size||it.measurement||(p.measurements||[]).join(', '),name:m.lang==='ar'?(p.nameAr||p.name):p.name,contents:m.lang==='ar'?(p.contentsAr||p.contents):p.contents,specs:m.lang==='ar'?(p.specsAr||p.specs):p.specs,notes:it.notes||'',qty,unitEGP:price,lineEGP:price*qty,exwF:(window.sqExwApplies&&window.sqExwApplies(p,m.location))?+p.exw:1}}),egp=items.reduce((s,x)=>s+x.lineEGP,0),q={...(window.sqFlow.editId?db.quotes.find(x=>x.id===window.sqFlow.editId):{}),id:window.sqFlow.editId||String(Date.now()),no:window.sqFlow.editId?db.quotes.find(x=>x.id===window.sqFlow.editId).no:'QT-'+new Date().getFullYear()+'-'+String(db.quotes.length+1).padStart(3,'0'),client:m.client,clientInfo:m.clientInfo,model:m.model,currency:m.currency,rate:m.rate,items,total:m.currency==='USD'?egp/m.rate:egp,delivery:m.delivery,valid:m.valid,payment:m.payment,location:m.location,company:db.company,email:db.email,phone:db.phone,lang:m.lang,date:window.sqFlow.editId?db.quotes.find(x=>x.id===window.sqFlow.editId).date:new Date().toISOString().slice(0,10),editedByAdmin:!!window.sqFlow.editId,editLabel:'Edited by Admin',createdByUid:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.createdByUid||''):(window.smartQuoteFirebaseUser?.uid||''),createdByEmail:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.createdByEmail||''):(window.smartQuoteFirebaseUser?.email||''),createdByName:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.createdByName||''):( (db.users||[]).find(u=>u.uid===window.smartQuoteFirebaseUser?.uid||u.email===window.smartQuoteFirebaseUser?.email)?.name||window.smartQuoteFirebaseUser?.email||'Unknown'),snapshotAt:window.sqFlow.editId?(db.quotes.find(x=>x.id===window.sqFlow.editId)?.snapshotAt||new Date().toISOString()):new Date().toISOString()};window.sqDraft=q;previewDraft()}
-function returnDraft(){let q=window.sqDraft;window.sqFlow={editId:q.editedByAdmin?q.id:null,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',disc:q.disc||null,location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
+function returnDraft(){let q=window.sqDraft;window.sqFlow={editId:q.editedByAdmin?q.id:null,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',disc:q.disc||null,gnotes:q.gnotes||'',location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
 async function saveDraftFinal(){let q=window.sqDraft,authUser=window.smartQuoteFirebaseUser||{},creator=(db.users||[]).find(u=>u.uid===authUser.uid||u.email===authUser.email);if(!q.createdByUid){q.createdByUid=authUser.uid||'';q.createdByEmail=authUser.email||'';q.createdByName=creator?.name||authUser.email||'Unknown';q.snapshotAt=new Date().toISOString()}if(!q.ownerUid)q.ownerUid=q.createdByUid;if(!authUser.uid||!window.sqFirestore||!window.smartQuoteUserProfile)return alert('Cloud session is not ready. Please sign in again.');const isManager=window.smartQuoteUserProfile.role==='manager';if(q.editedByAdmin){let ix=db.quotes.findIndex(x=>x.id===q.id);if(ix>=0){q.status=isManager?'approved':'pending';q.approvalNote='';if(isManager){q.approvedAt=new Date().toISOString();q.reviewedByUid=authUser.uid;q.reviewedByName=window.smartQuoteUserProfile.displayName||authUser.email;q.reviewedAt=q.approvedAt;}db.quotes[ix]=q}}else{q.status=isManager?'approved':'pending';q.approvalNote='';if(isManager){q.approvedAt=new Date().toISOString();q.reviewedByUid=authUser.uid;q.reviewedByName=window.smartQuoteUserProfile.displayName||authUser.email;q.reviewedAt=q.approvedAt;}if(q.newClient&&!db.clients.some(x=>x.name===q.client))db.clients.push(q.newClient);else if(!db.clients.some(x=>x.name===q.client))db.clients.push({name:q.client,...(q.clientInfo||{})});db.quotes.push(q)}try{const cloudQuote=JSON.parse(JSON.stringify(q));await window.sqFirestore.collection('quotes').doc(String(q.id)).set(cloudQuote);}catch(err){return alert('Cloud save failed: '+(err.message||err)+'. The quote was not saved locally; please correct the issue and try again.');}save();closeM();modal(`<h2>${q.status==='pending'?(q.lang==='ar'?'تم حفظ عرض السعر — بانتظار الاعتماد':'Quotation saved — awaiting approval'):(q.lang==='ar'?'تم حفظ واعتماد عرض السعر':'Quotation saved and approved')}</h2><p>${q.status==='pending'?(q.lang==='ar'?'سيظهر في لوحة انتظار الموافقة.':'It will appear in the pending-approval dashboard.'):(q.lang==='ar'?'يمكنك العثور عليه في صفحة عروض الأسعار.':'Find it in the Quotations page.')}</p><button class="btn secondary" onclick="closeM();render(q.status==='pending'?'dashboard':'quotes')">${q.status==='pending'?'Dashboard':'Quotes list'}</button>` )}
-function adminEditQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return;window.sqFlow={editId:id,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',disc:q.disc||null,location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
+function adminEditQ(id){let q=db.quotes.find(x=>x.id===id);if(!q)return;window.sqFlow={editId:id,meta:{client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:q.rate,delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',disc:q.disc||null,gnotes:q.gnotes||'',location:q.location},items:q.items.map(x=>({...x}))};quoteStageOne(window.sqFlow.meta)}
 /* Admin-managed dropdown option editor */
 function renderSettingsOptions(){ensureQuoteOptions();return `<div class="panel"><h3>Quotation dropdown options (Admin)</h3><p>Add one option per line. Users can select these values but cannot type custom terms.</p>${['payment','delivery','location','valid'].map(k=>`<div class="field"><label>${T(k)}</label><textarea class="input" id="opts_${k}" rows="3">${esc(db.quoteOptions[k].join('\n'))}</textarea></div>`).join('')}<button class="btn" onclick="saveQuoteOptions()">Save options</button></div>`}
 let _sqRenderSettings=render;render=function(p='dashboard'){_sqRenderSettings(p);if(p==='settings'){let c=document.getElementById('content');c.insertAdjacentHTML('beforeend',`<div class="panel"><h2>Company logo</h2>${db.logo?`<div style="margin:12px 0"><img src="${db.logo}" alt="Company logo" style="max-width:220px;max-height:100px;object-fit:contain"></div>`:''}<label class="btn secondary" for="logoFile">Upload logo (JPEG / PNG / WebP)</label><input id="logoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="saveLogo(this)"></div>`);c.insertAdjacentHTML('beforeend',renderSettingsOptions())}};
@@ -1198,7 +1198,7 @@ window.sqQuoteHTML=function(q,o){
 <table class="${o.pdf?'':'table '}items"><thead><tr>${cols.map(c=>`<th${c.c==='idx'?' class="idx"':''}>${c.h}</th>`).join('')}</tr></thead><tbody>${items.map((i,k)=>`<tr>${cols.map(c=>`<td${c.c?` class="${c.c}"`:''}>${c.f(i,k)}</td>`).join('')}</tr>`).join('')}</tbody></table>
 ${window.sqDiscRows?window.sqDiscRows(q,ar):''}<div class="sum"><div class="pcs"><small>${L.pieces}</small><b>${items.reduce((s,i)=>s+(+i.qty||0),0).toLocaleString('en-US',{maximumFractionDigits:3})}</b></div><div class="tot"><small>${L.total}</small><span>${money(q.total,q.currency)}</span></div></div>
 <div class="words">${e(amountWords(q.total,ar,q.currency))}</div>
-${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
+${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}${window.sqGenNotes?window.sqGenNotes(q,ar):''}
 ${window.sqBankHTML?window.sqBankHTML(q.bank,ar):''}
 ${o.print?`<div class="sign"><div>${L.by}: <b>${e(q.createdByName||q.createdByEmail||'—')}</b></div>${q.reviewedByName?`<div>${L.appr}: <b>${e(q.reviewedByName)}</b></div>`:''}</div>`:''}
 </div>`;
@@ -1455,7 +1455,7 @@ window.sqOrderHTML=function(d,o){
 ${priced?`${window.sqDiscRows?window.sqDiscRows(d,A):''}<div class="sum"><div class="pcs"><small>${L.pieces}</small><b>${fmt(d.pieces)}</b></div><div class="tot"><small>${L.total}</small><span>${money(d.total,d.currency)}</span></div></div>
 <div class="words">${e(amountWords(d.total,A,d.currency))}</div>`:''}
 ${k==='pi'?'':wts}
-${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}
+${terms.length?`<div class="terms">${terms.map(t=>`<div><small>${t[0]}</small>${e(t[1])}</div>`).join('')}</div>`:''}${priced&&window.sqGenNotes?window.sqGenNotes(d,A):''}
 ${k!=='pl'&&window.sqBankHTML?window.sqBankHTML(d.bank,A):''}
 ${o.print?`<div class="sign"><div>${L.by}: <b>${e(d.createdByName||'—')}</b></div></div>`:''}
 </div>`;
@@ -1528,6 +1528,7 @@ window.sqOrderForm=function(kind,id){
   ${window.sqVatField?window.sqVatField('sqOrdVat',base.vat||''):''}
   ${window.sqDiscField?window.sqDiscField('sqOrdD',base.disc,base.currency):''}
   ${window.sqClientField?window.sqClientField(base):''}
+  ${window.sqNotesField?window.sqNotesField('sqOrdGN',base.gnotes):''}
   <div class="notice" style="margin:8px 0">${ar()?'اكتب 0 لحذف بند من الفاتورة.':'Enter 0 to leave a line out.'} · <b>${ar()?'إجمالي عدد القطع':'Total pieces'}: <span id="sqOrdPieces">${fmt(cur.reduce((a,b)=>a+b,0))}</span></b></div>
   ${wt?`<div class="field"><label>${ar()?'تاريخ الفاتورة النهائية (وبيان التعبئة)':'Final invoice date (also used for the packing list)'}</label><input class="input" id="sqInvDate" type="date" value="${(o&&o.inv&&o.inv.date)||today()}"></div>
   <div class="field"><label>${ar()?'مكان التسليم على الفاتورة النهائية وبيان التعبئة (للميناء فقط — لا يغيّر الأسعار)':'Delivery location on the final invoice & packing list (port requirement only — prices unchanged)'}</label><input class="input" id="sqInvLoc" value="${e((o&&o.invLocation!=null&&o.invLocation!=='')?o.invLocation:(o&&o.location)||'')}"></div>
@@ -1556,7 +1557,7 @@ window.sqOrderSave=async function(){
       const o={id:'o'+Date.now(),quoteId:String(q.id),quoteNo:q.no,client:(document.getElementById('sqOrdCli')&&document.getElementById('sqOrdCli').value.trim())||q.client,clientInfo:(window.sqClientInfoRead&&document.getElementById('sqOrdCli')?window.sqClientInfoRead():(q.clientInfo||{})),quoteClient:q.client,nameNote:(document.getElementById('sqOrdCli')&&document.getElementById('sqOrdCli').value.trim()&&document.getElementById('sqOrdCli').value.trim()!==String(q.client||'').trim())?q.client:'',lang:q.lang||'ar',currency:q.currency,rate,
         company:q.company||'',email:q.email||'',phone:q.phone||'',delivery:q.delivery||'',payment:q.payment||'',vat:q.vat||'',location:q.location||'',
         items:(q.items||[]).map((i,n)=>({code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:sz(i),notes:i.notes||'',unitEGP:+i.unitEGP||0,quoteQty:+i.qty||0,qty:qs[n]})),
-        vat:(document.getElementById('sqOrdVat')?document.getElementById('sqOrdVat').value:(q.vat||'')),disc:(document.getElementById('sqOrdDT')?window.sqDiscRead('sqOrdD'):(q.disc||null)),bank:(window.sqBankFromSelect?window.sqBankFromSelect('sqOrdBank'):(q.bank||null)),stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
+        vat:(document.getElementById('sqOrdVat')?document.getElementById('sqOrdVat').value:(q.vat||'')),disc:(document.getElementById('sqOrdDT')?window.sqDiscRead('sqOrdD'):(q.disc||null)),gnotes:(document.getElementById('sqOrdGN')?document.getElementById('sqOrdGN').value.trim():(q.gnotes||'')),bank:(window.sqBankFromSelect?window.sqBankFromSelect('sqOrdBank'):(q.bank||null)),stage:'proforma',pi:{no:pino,date:today()},createdAt:now,createdByName:by,createdByUid:window.smartQuoteFirebaseUser?.uid||''};
       await fs.collection('orders').doc(o.id).set(JSON.parse(JSON.stringify(o)));
       if(!findOrder(o.id))orders.unshift(o);
       closeM();render(page);window.sqOrderView(o.id,'pi');
@@ -1567,6 +1568,7 @@ window.sqOrderSave=async function(){
       if(window.sqBankFromSelect&&document.getElementById('sqOrdBank'))patch.bank=window.sqBankFromSelect('sqOrdBank');
       if(document.getElementById('sqOrdVat'))patch.vat=document.getElementById('sqOrdVat').value;
       if(document.getElementById('sqOrdDT'))patch.disc=window.sqDiscRead('sqOrdD');
+      if(document.getElementById('sqOrdGN'))patch.gnotes=document.getElementById('sqOrdGN').value.trim();
       if(document.getElementById('sqOrdCli')){const nm=document.getElementById('sqOrdCli').value.trim();if(nm){patch.client=nm;patch.clientInfo=window.sqClientInfoRead();const oc=o.quoteClient||'';patch.nameNote=(oc&&nm!==String(oc).trim())?oc:''}}
       if(form.kind==='final'){
         const invno=await nextNo('INV','inv',(o.history||[]).map(h=>h.inv)),pl='PL'+invno.slice(3);
@@ -2015,7 +2017,7 @@ window.sqCopyQuote=function(id){
 window.sqCopyQuoteGo=function(id){
   const q=(db.quotes||[]).find(x=>String(x.id)===String(id));if(!q||!isMgr())return;
   const mode=(document.querySelector('input[name="sqCpMode"]:checked')||{}).value||'same';
-  const meta={client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:mode==='same'?q.rate:(db.rate||q.rate),delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',disc:q.disc||null,location:q.location};
+  const meta={client:q.client,clientInfo:q.clientInfo||{},lang:q.lang,currency:q.currency,model:q.model,rate:mode==='same'?q.rate:(db.rate||q.rate),delivery:q.delivery,valid:q.valid,payment:q.payment,vat:q.vat||'',disc:q.disc||null,gnotes:q.gnotes||'',location:q.location};
   window.sqFlow={editId:null,meta,items:[]};
   const missing=[];
   (q.items||[]).forEach(i=>{
@@ -2095,6 +2097,7 @@ window.sqOrderCopy=function(id){
   ${window.sqBankSelect('sqCpBank',o.currency,o.bank||{id:''})}
   ${window.sqVatField?window.sqVatField('sqCpVat',o.vat||''):''}
   ${window.sqDiscField?window.sqDiscField('sqCpD',o.disc,o.currency):''}
+  ${window.sqNotesField?window.sqNotesField('sqCpGN',o.gnotes):''}
   <p class="notice">${ar()?'تُحفظ برقم جديد، والمستند الأصلي لا يتغير.':'Saved under a new number; the original is not changed.'}</p>
   <div class="actions" style="display:flex;gap:8px"><button class="btn" id="sqCpGo" onclick="sqOrderCopySave('${o.id}')">${ar()?'إنشاء النسخة':'Create copy'}</button><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'رجوع':'Back'}</button></div>`);
 };
@@ -2123,7 +2126,7 @@ window.sqOrderCopySave=async function(id){
   const srcNo=fin?(o.inv&&o.inv.no):(o.pi&&o.pi.no);
   try{
     const n={id:'o'+Date.now(),quoteId:'',quoteNo:'',client,clientInfo:same?(o.clientInfo||{}):{},lang:o.lang,currency:o.currency,rate:o.rate,
-      company:o.company||'',email:o.email||'',phone:o.phone||'',delivery:o.delivery||'',payment:o.payment||'',vat:(document.getElementById('sqCpVat')?document.getElementById('sqCpVat').value:(o.vat||'')),location:o.location||'',disc:(document.getElementById('sqCpDT')?window.sqDiscRead('sqCpD'):(o.disc||null)),
+      company:o.company||'',email:o.email||'',phone:o.phone||'',delivery:o.delivery||'',payment:o.payment||'',vat:(document.getElementById('sqCpVat')?document.getElementById('sqCpVat').value:(o.vat||'')),location:o.location||'',disc:(document.getElementById('sqCpDT')?window.sqDiscRead('sqCpD'):(o.disc||null)),gnotes:(document.getElementById('sqCpGN')?document.getElementById('sqCpGN').value.trim():(o.gnotes||'')),
       bank:window.sqBankFromSelect('sqCpBank'),
       items:o.items.map((i,k)=>{const q=qs[k],it={code:i.code||'',name:i.name||'',contents:i.contents||'',specs:i.specs||'',size:x.sz(i),notes:i.notes||'',unitEGP:(+ps[k]||0)*(o.currency==='USD'?(+o.rate||1):1),quoteQty:0,qty:q};if(fin)it.fqty=q;return it}),
       copiedFrom:{id:o.id,no:srcNo||'',kind:fin?'final':'proforma'},createdAt:now,createdByName:by,createdByUid:(window.smartQuoteFirebaseUser||{}).uid||''};
@@ -2312,5 +2315,33 @@ window.previewDraft=function(){
   return pPrev.apply(this,arguments)};
 const pFin=window.saveDraftFinal;
 if(typeof pFin==='function')window.saveDraftFinal=function(){try{window.sqDiscFix(window.sqDraft)}catch(e){}return pFin.apply(this,arguments)};
+})();
+</script>
+<script>
+/* v3.30 general notes on the whole quotation / invoices (not tied to a line) */
+(function(){
+const A=()=>lang==='ar';
+window.sqNotesField=function(id,val){
+  return `<div class="field"><label>${A()?'ملاحظات على العرض / الفاتورة (تظهر على المستند)':'Notes for the whole document (shown on it)'}</label><textarea class="input" id="${id}" rows="3" placeholder="${A()?'مثال: الأسعار صالحة لهذه الكمية فقط…':'e.g. Prices valid for this quantity only…'}">${esc(val||'')}</textarea></div>`};
+window.sqGenNotes=function(d,ar){
+  const t=d&&String(d.gnotes||'').trim();if(!t)return '';
+  return `<div style="margin-top:12px;border:1px solid #e1e8ef;border-radius:8px;padding:9px 12px;background:#fff;font-size:13px;white-space:pre-wrap"><small style="display:block;color:#738197;font-size:12px">${ar?'ملاحظات':'Notes'}</small>${esc(t)}</div>`};
+const pTwo=window.quoteStageTwo;
+window.quoteStageTwo=function(){
+  const r=pTwo.apply(this,arguments);
+  try{
+    const fl=window.sqFlow,host=document.getElementById('sqD2T')?document.getElementById('sqD2T').closest('.field'):document.getElementById('qitems');
+    if(fl&&fl.meta&&host&&!document.getElementById('sqGN2')){
+      if(!('gnotes' in fl.meta))fl.meta.gnotes='';
+      host.insertAdjacentHTML('afterend',window.sqNotesField('sqGN2',fl.meta.gnotes));
+    }
+  }catch(e){console.warn(e)}
+  return r};
+document.addEventListener('input',ev=>{const t=ev.target;if(t&&t.id==='sqGN2'&&window.sqFlow&&window.sqFlow.meta)window.sqFlow.meta.gnotes=t.value},true);
+const pPrev=window.previewDraft;
+window.previewDraft=function(){
+  try{const q=window.sqDraft,m=window.sqFlow&&window.sqFlow.meta;
+    if(q&&m&&('gnotes' in m)&&q.client===m.client&&q.currency===m.currency)q.gnotes=(m.gnotes||'').trim()}catch(e){}
+  return pPrev.apply(this,arguments)};
 })();
 </script>
