@@ -2722,3 +2722,32 @@ td.sq-actions:not(.sq-dd)::after{content:"⋯";display:inline-flex;align-items:c
 td.sq-actions:not(.sq-dd){width:1%;text-align:center;white-space:nowrap}
 @media(max-width:700px){td.sq-actions:not(.sq-dd){display:flex!important;width:100%!important;box-sizing:border-box;padding:10px 0 8px}td.sq-actions:not(.sq-dd)::after{flex:1 1 100%;width:100%;height:48px;border-radius:14px;font-size:28px}}
 </style>
+
+<script>
+/* v3.34 export price falls back to the previous tier; changing the pricing model re-prices items already added */
+(function(){
+const noExp=p=>p&&!(Number(p.exportPct)>0);
+const tier=p=>Number(p.plusPct)>0?'plus':(Number(p.wholesalePct)>0?'wholesale':'consumer');
+const pGP=window.getprice;
+window.getprice=function(p,m){if(m==='export'&&noExp(p))m=tier(p);return pGP.call(this,p,m)};
+const pSP=window.sqPriceFor;
+if(typeof pSP==='function')window.sqPriceFor=function(p,m,loc){if(m==='export'&&noExp(p))m=tier(p);return pSP.call(this,p,m,loc)};
+const pTwo=window.quoteStageTwo;
+window.quoteStageTwo=function(){
+  try{
+    const mi=document.getElementById('qmodel'),fl=window.sqFlow;
+    if(mi&&fl&&Array.isArray(fl.items)&&fl.items.length){
+      const old=fl.meta;
+      fl.meta={...(old||{}),model:mi.value,location:(document.getElementById('s_location')||{}).value||''};
+      fl.items.forEach(it=>{
+        if(it.ov&&it.ov.priceEGP!=null)return;
+        const p=(db.products||[]).find(x=>x.code===it.code);if(!p)return;
+        const np=window.getprice(p,fl.meta.model);if(isFinite(np))it.unitEGP=np;
+      });
+      fl.meta=old;
+    }
+  }catch(e){console.warn('reprice failed',e)}
+  return pTwo.apply(this,arguments);
+};
+})();
+</script>
