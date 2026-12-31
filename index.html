@@ -1594,7 +1594,8 @@ window.sqOrderView=function(id,kind){
   <button class="btn secondary" onclick="sqOrderForm('edit','${o.id}')">${ar()?'تعديل الكميات':'Edit quantities'}</button>
   <button class="btn secondary" onclick="sqOrderCopy('${o.id}')">📄 ${ar()?'نسخ':'Copy'}</button>
   <button class="btn secondary" onclick="sqOrderBank('${o.id}')">🏦 ${o.bank?(ar()?'تغيير الحساب البنكي':'Change bank account'):(ar()?'إضافة حساب بنكي':'Add bank account')}</button>
-  ${o.stage==='proforma'?`<button class="btn" style="background:#138b82" onclick="sqOrderForm('final','${o.id}')">${ar()?'⇒ تحويل إلى فاتورة نهائية + بيان تعبئة':'⇒ Final invoice + packing list'}</button>`:`<button class="btn danger" onclick="sqOrderRevert('${o.id}')">↩ ${ar()?'إرجاع إلى فاتورة مبدئية':'Revert to proforma'}</button>`}</div>
+  ${o.stage==='proforma'?`<button class="btn" style="background:#138b82" onclick="sqOrderForm('final','${o.id}')">${ar()?'⇒ تحويل إلى فاتورة نهائية + بيان تعبئة':'⇒ Final invoice + packing list'}</button>`:(o.shipped?`<button class="btn secondary" onclick="sqUnship('${o.id}')">↩ ${ar()?'إلغاء الشحن':'Undo shipped'}</button>`:`<button class="btn" style="background:#138b82" onclick="sqShipAsk('${o.id}')">🚚 ${ar()?'تم الشحن':'Mark as shipped'}</button><button class="btn danger" onclick="sqOrderRevert('${o.id}')">↩ ${ar()?'إرجاع إلى فاتورة مبدئية':'Revert to proforma'}</button>`)}</div>
+  ${o.shipped?`<div class="notice" style="margin:6px 0">🚚 ${ar()?'تم الشحن بتاريخ':'Shipped on'} ${e(o.shipped.date||'')}</div>`:''}
   <div class="sq-docview" style="overflow:auto">${window.sqQuoteHTML(d,{})}</div>`);
 };
 window.sqOrderBank=function(id){
@@ -1616,6 +1617,7 @@ window.sqOrdShare=(id,k)=>{const o=findOrder(id);if(o)window.sqDocShare(docOf(o,
 
 window.sqOrderRevert=async function(id){
   const o=findOrder(id);if(!o||!isMgr()||o.stage!=='final')return;
+  if(o.shipped)return alert(ar()?'الفاتورة مشحونة. ألغِ الشحن أولاً.':'This invoice is shipped. Undo shipped first.');
   const nums=`${o.inv&&o.inv.no||''}${o.pk&&o.pk.no?' + '+o.pk.no:''}`;
   if(!confirm(ar()?`إرجاع ${nums} إلى فاتورة مبدئية؟\nتُلغى الفاتورة النهائية وبيان التعبئة، ويصبح رقمهما متاحاً لأول فاتورة نهائية قادمة. وعند تحويل هذه الطلبية لنهائية مرة أخرى تأخذ رقماً آخر.`:`Revert ${nums} to a proforma invoice?\nThe final invoice and packing list are cancelled and their number becomes available for the next final invoice. This order gets a different number when it is finalized again.`))return;
   try{
@@ -1633,6 +1635,30 @@ window.sqOrderRevert=async function(id){
     window.sqOrderView(o.id,'pi');
   }catch(err){alert((ar()?'تعذر الإرجاع: ':'Revert failed: ')+(err.message||err))}
 };
+window.sqShipAsk=function(id){
+  const o=findOrder(id);if(!o||!isMgr()||o.stage!=='final')return;
+  modal(`<div class="head"><h2>🚚 ${ar()?'تم الشحن':'Mark as shipped'} · ${e(o.inv&&o.inv.no||'')}</h2><button onclick="closeM()">×</button></div>
+  <p class="notice">${ar()?'ستنتقل الفاتورة إلى تبويب «المشحونة» في صفحة الفواتير. يمكنك إلغاء الشحن لاحقاً.':'The invoice moves to the “Shipped” tab. You can undo this later.'}</p>
+  <div class="field"><label>${ar()?'تاريخ الشحن':'Shipping date'}</label><input class="input" id="sqShipDate" type="date" value="${today()}"></div>
+  <div class="field"><label>${ar()?'ملاحظة (داخلية، اختياري)':'Note (internal, optional)'}</label><input class="input" id="sqShipNote" placeholder="${ar()?'رقم البوليصة / الحاوية…':'B/L, container no…'}"></div>
+  <div class="actions" style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="sqShipSave('${o.id}')">${ar()?'تأكيد الشحن':'Confirm'}</button><button class="btn secondary" onclick="sqOrderView('${o.id}','inv')">${ar()?'رجوع':'Back'}</button></div>`);
+};
+window.sqShipSave=async function(id){
+  const o=findOrder(id);if(!o||!isMgr())return;
+  const date=(document.getElementById('sqShipDate')||{}).value||today(),note=((document.getElementById('sqShipNote')||{}).value||'').trim();
+  const shipped={date,note,at:new Date().toISOString()};
+  try{await window.sqFirestore.collection('orders').doc(o.id).update({shipped,updatedAt:shipped.at});o.shipped=shipped}
+  catch(err){return alert((ar()?'تعذر الحفظ: ':'Save failed: ')+(err.message||err))}
+  window.sqOrdTab='shipped';closeM();render('orders');
+};
+window.sqUnship=async function(id){
+  const o=findOrder(id);if(!o||!isMgr()||!o.shipped)return;
+  if(!confirm(ar()?'إلغاء الشحن وإرجاع الفاتورة إلى الفواتير الجارية؟':'Undo shipped and move the invoice back to open invoices?'))return;
+  try{await window.sqFirestore.collection('orders').doc(o.id).update({shipped:null,updatedAt:new Date().toISOString()});o.shipped=null}
+  catch(err){return alert((ar()?'تعذر الحفظ: ':'Save failed: ')+(err.message||err))}
+  window.sqOrdTab='open';closeM();render('orders');
+};
+window.sqOrdTabSet=function(t){window.sqOrdTab=t;render('orders')};
 window.sqOrderDelete=async function(id){
   const o=findOrder(id);if(!o||!isMgr())return;
   if(o.stage!=='proforma')return alert(ar()?'لا يمكن حذف فاتورة نهائية.':'A final invoice cannot be deleted.');
@@ -1642,14 +1668,19 @@ window.sqOrderDelete=async function(id){
 
 /* ---------- orders page ---------- */
 function ordersPage(){
-  const rows=orders.map(o=>{
+  const tab=window.sqOrdTab==='shipped'?'shipped':'open';
+  const nOpen=orders.filter(o=>!o.shipped).length,nShip=orders.filter(o=>o.shipped).length;
+  const list=orders.filter(o=>tab==='shipped'?!!o.shipped:!o.shipped);
+  if(tab==='shipped')list.sort((a,b)=>String(b.shipped.date||'').localeCompare(String(a.shipped.date||'')));
+  const rows=list.map(o=>{
     const k=o.stage==='final'?'inv':'pi',d=docOf(o,k);
     return `<tr><td>${e(o.client)}<br><small>${e(o.quoteNo||'')}</small></td><td>${e(o.pi?.no||'')}</td><td>${e(o.inv?.no||'—')}${o.pk?.no?`<br><small>${e(o.pk.no)}</small>`:''}</td>
-    <td>${o.stage==='final'?(ar()?'نهائية':'Final'):(ar()?'مبدئية':'Proforma')}</td><td>${fmt(d.pieces)}</td><td>${money(d.total,o.currency)}</td>
-    <td><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'عرض':'View'}</button>${o.stage==='proforma'?`<button class="btn" onclick="sqOrderForm('final','${o.id}')">${ar()?'فاتورة نهائية':'Final'}</button><button class="btn danger" onclick="sqOrderDelete('${o.id}')">${ar()?'حذف':'Delete'}</button>`:`<button class="btn secondary" onclick="sqOrderRevert('${o.id}')">↩ ${ar()?'إرجاع لمبدئية':'Revert'}</button>`}</td></tr>`}).join('');
+    <td>${o.shipped?`🚚 ${ar()?'مشحونة':'Shipped'}<br><small>${e(o.shipped.date||'')}${o.shipped.note?' · '+e(o.shipped.note):''}</small>`:(o.stage==='final'?(ar()?'نهائية':'Final'):(ar()?'مبدئية':'Proforma'))}</td><td>${fmt(d.pieces)}</td><td>${money(d.total,o.currency)}</td>
+    <td><button class="btn secondary" onclick="sqOrderView('${o.id}')">${ar()?'عرض':'View'}</button>${o.stage==='proforma'?`<button class="btn" onclick="sqOrderForm('final','${o.id}')">${ar()?'فاتورة نهائية':'Final'}</button><button class="btn danger" onclick="sqOrderDelete('${o.id}')">${ar()?'حذف':'Delete'}</button>`:(o.shipped?`<button class="btn secondary" onclick="sqUnship('${o.id}')">↩ ${ar()?'إلغاء الشحن':'Undo'}</button>`:`<button class="btn" style="background:#138b82" onclick="sqShipAsk('${o.id}')">🚚 ${ar()?'تم الشحن':'Shipped'}</button><button class="btn secondary" onclick="sqOrderRevert('${o.id}')">↩ ${ar()?'إرجاع لمبدئية':'Revert'}</button>`)}</td></tr>`}).join('');
   return `<div class="panel"><div class="head"><h2>${ar()?'الفواتير وبيانات التعبئة':'Invoices & packing lists'}</h2></div>
-  ${orders.length?`<div style="overflow:auto"><table class="table"><tr><th>${ar()?'العميل / العرض':'Client / Quote'}</th><th>${ar()?'مبدئية':'Proforma'}</th><th>${ar()?'نهائية / تعبئة':'Final / Packing'}</th><th>${ar()?'الحالة':'Status'}</th><th>${ar()?'القطع':'Pieces'}</th><th>${T('total')}</th><th>${T('actions')}</th></tr>${rows}</table></div>`
-   :`<div class="empty">${ar()?'لا توجد فواتير بعد. من صفحة عروض الأسعار اضغط «فاتورة مبدئية» على عرض معتمد.':'No invoices yet. In Quotations, press “Proforma” on an approved quotation.'}</div>`}</div>`;
+  <div style="display:flex;gap:8px;margin:8px 0 12px"><button class="btn ${tab==='open'?'':'secondary'}" onclick="sqOrdTabSet('open')">${ar()?'الجارية':'Open'} (${nOpen})</button><button class="btn ${tab==='shipped'?'':'secondary'}" onclick="sqOrdTabSet('shipped')">🚚 ${ar()?'المشحونة':'Shipped'} (${nShip})</button></div>
+  ${list.length?`<div style="overflow:auto"><table class="table"><tr><th>${ar()?'العميل / العرض':'Client / Quote'}</th><th>${ar()?'مبدئية':'Proforma'}</th><th>${ar()?'نهائية / تعبئة':'Final / Packing'}</th><th>${ar()?'الحالة':'Status'}</th><th>${ar()?'القطع':'Pieces'}</th><th>${T('total')}</th><th>${T('actions')}</th></tr>${rows}</table></div>`
+   :tab==='shipped'?`<div class="empty">${ar()?'لا توجد فواتير مشحونة بعد.':'No shipped invoices yet.'}</div>`:`<div class="empty">${ar()?'لا توجد فواتير بعد. من صفحة عروض الأسعار اضغط «فاتورة مبدئية» على عرض معتمد.':'No invoices yet. In Quotations, press “Proforma” on an approved quotation.'}</div>`}</div>`;
 }
 
 /* ---------- hooks into existing pages ---------- */
@@ -1671,7 +1702,7 @@ window.render=function(p){
         if(q.currency==='USD'&&(+q.rate)&&cells[4])cells[4].insertAdjacentHTML('beforeend',`<br><small style="color:#738197" title="${ar()?'داخلي':'internal'}">1$ = ${fmt(q.rate,4)}</small>`);
         if(isMgr()&&q.status==='approved'){
           const ex=orderOfQuote(id),last=cells[cells.length-1];
-          if(ex&&cells[6]){const fin=ex.stage==='final',no=fin?(ex.inv&&ex.inv.no):(ex.pi&&ex.pi.no);cells[6].innerHTML=`<div class="sq-stw">${cells[6].innerHTML}</div>`;cells[6].firstChild.insertAdjacentHTML('beforeend',`<span class="sq-ordtag ${fin?'fin':'pro'}" onclick="sqOrderView('${ex.id}')">${fin?(ar()?'✔ فاتورة نهائية':'✔ Final invoice'):(ar()?'● فاتورة مبدئية':'● Proforma')}${no?' · '+esc(no):''}</span>`)}
+          if(ex&&cells[6]){const fin=ex.stage==='final',no=fin?(ex.inv&&ex.inv.no):(ex.pi&&ex.pi.no);cells[6].innerHTML=`<div class="sq-stw">${cells[6].innerHTML}</div>`;cells[6].firstChild.insertAdjacentHTML('beforeend',`<span class="sq-ordtag ${fin?'fin':'pro'}" onclick="sqOrderView('${ex.id}')">${ex.shipped?(ar()?'🚚 مشحونة':'🚚 Shipped'):fin?(ar()?'✔ فاتورة نهائية':'✔ Final invoice'):(ar()?'● فاتورة مبدئية':'● Proforma')}${no?' · '+esc(no):''}</span>`)}
           if(last)last.insertAdjacentHTML('beforeend',ex?`<button class="btn secondary" onclick="sqOrderView('${ex.id}')">${ex.stage==='final'?(ar()?'الفاتورة النهائية':'Final invoice'):(ar()?'الفاتورة المبدئية':'Proforma invoice')}</button>`:`<button class="btn" onclick="sqOrderForm('new','${String(q.id).replace(/'/g,'')}')">${ar()?'فاتورة مبدئية':'Proforma'}</button>`);
         }
       });
